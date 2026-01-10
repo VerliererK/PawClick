@@ -18,17 +18,21 @@ def pixel(x, y) -> tuple:
         return (bgra[2], bgra[1], bgra[0])
 
 
-def screenshot(region=None, with_cursor=False) -> np.ndarray:
+def screenshot(region=None, monitor=1, with_cursor=False) -> np.ndarray:
     """
     Capture screen using mss library
     Args:
         region (tuple, optional): Screenshot region (x, y, width, height)
+        monitor (int, optional): Monitor index (0=all, 1=primary, 2+=others)
     Returns:
         numpy array: Screenshot image in RGB format
     """
     with mss(with_cursor=with_cursor) as sct:
-        monitor = sct.monitors[1] if region is None else {'top': region[1], 'left': region[0], 'width': region[2], 'height': region[3]}
-        im = sct.grab(monitor)
+        if region is None:
+            mon = sct.monitors[monitor]
+        else:
+            mon = {'top': region[1], 'left': region[0], 'width': region[2], 'height': region[3]}
+        im = sct.grab(mon)
     img = np.asarray(im, dtype=np.uint8)
     return np.flip(img[:, :, :3], 2)
 
