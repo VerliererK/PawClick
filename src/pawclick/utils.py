@@ -7,9 +7,15 @@ from mss import mss
 
 
 def pixel(x, y) -> tuple:
+    """
+    Get pixel color at specified coordinates
+    Returns:
+        tuple: RGB color (r, g, b)
+    """
     with mss() as sct:
         im = sct.grab({'top': y, 'left': x, 'width': 1, 'height': 1})
-        return im.pixel(0, 0)
+        bgra = im.pixel(0, 0)
+        return (bgra[2], bgra[1], bgra[0])
 
 
 def screenshot(region=None, with_cursor=False) -> np.ndarray:
@@ -28,7 +34,8 @@ def screenshot(region=None, with_cursor=False) -> np.ndarray:
 
 
 def load_img(img_file) -> np.ndarray:
-    return np.asarray(Image.open(img_file))[:, :, :3]
+    img = Image.open(img_file).convert('RGB')
+    return np.asarray(img)
 
 
 def find_img(large_image: np.ndarray, small_image: np.ndarray, threshold=0, find_all=False) -> list:
