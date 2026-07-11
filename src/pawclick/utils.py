@@ -53,30 +53,59 @@ def find_img(large_image: np.ndarray, small_image: np.ndarray, threshold=0, find
     Returns:
         list: List of coordinates where template is found
     """
-
-    def array_equal(arr1, arr2):
-        if threshold == 0:
-            return np.array_equal(arr1, arr2)
-        diff = np.abs(arr1.astype(np.int16) - arr2.astype(np.int16))
-        return np.mean(diff) < threshold
-
     small_height, small_width = small_image.shape[:2]
     large_height, large_width = large_image.shape[:2]
+    if small_height > large_height or small_width > large_width:
+        return []
 
-    matches = np.all(large_image[:large_height - small_height + 1, :large_width - small_width + 1] == small_image[0, 0, :], axis=-1)
-    coordinates = np.column_stack(np.where(matches))
+    max_y = large_height - small_height + 1
+    max_x = large_width - small_width + 1
+    p0 = small_image[0, 0]
+
+    # Sparse first-pixel filter: match one channel then refine.
+    # Avoids np.all over the full search grid (main bottleneck of the old path).
+    step = 16
+    sample = large_image[:max_y:step, :max_x:step]
+    ch_counts = [(sample[:, :, c] == p0[c]).sum() for c in range(3)]
+    c0 = int(np.argmin(ch_counts))
+    c1, c2 = (0, 1, 2)[:c0] + (0, 1, 2)[c0 + 1:]
+
+    ys, xs = np.nonzero(large_image[:max_y, :max_x, c0] == p0[c0])
+    if ys.size:
+        ok = (large_image[ys, xs, c1] == p0[c1]) & (large_image[ys, xs, c2] == p0[c2])
+        ys, xs = ys[ok], xs[ok]
 
     locations = []
-    for coord in coordinates:
-        y, x = coord
-        if small_height > 1 and not array_equal(large_image[y + 1, x], small_image[1, 0]):
-            continue
-        if array_equal(large_image[y:y + small_height, x:x + small_width], small_image):
-            pos = [int(x), int(y)]
-            locations.append(pos)
-
-            if not find_all:
-                break
+    if threshold == 0:
+        for y, x in zip(ys, xs):
+            y = int(y)
+            x = int(x)
+            if small_height > 1 and not (
+                large_image[y + 1, x, 0] == small_image[1, 0, 0]
+                and large_image[y + 1, x, 1] == small_image[1, 0, 1]
+                and large_image[y + 1, x, 2] == small_image[1, 0, 2]
+            ):
+                continue
+            if (large_image[y:y + small_height, x:x + small_width] == small_image).all():
+                locations.append([x, y])
+                if not find_all:
+                    break
+    else:
+        small16 = small_image.astype(np.int16, copy=False)
+        for y, x in zip(ys, xs):
+            y = int(y)
+            x = int(x)
+            if small_height > 1:
+                d = np.abs(large_image[y + 1, x].astype(np.int16) - small16[1, 0])
+                if np.mean(d) >= threshold:
+                    continue
+            diff = np.abs(
+                large_image[y:y + small_height, x:x + small_width].astype(np.int16) - small16
+            )
+            if np.mean(diff) < threshold:
+                locations.append([x, y])
+                if not find_all:
+                    break
     return locations
 
 
