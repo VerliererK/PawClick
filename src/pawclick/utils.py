@@ -146,6 +146,8 @@ def find_img_on_window(image: np.ndarray, threshold=0, find_all: bool = False) -
 def keypress(key: str):
     keyboard.press_and_release(key)
 
+def write(text: str):
+    keyboard.write(text)
 
 def click(button: str = 'left'):
     mouse.click(button)
