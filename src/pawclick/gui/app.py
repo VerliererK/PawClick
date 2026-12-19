@@ -173,8 +173,8 @@ class ConfirmDialog(customtkinter.CTkToplevel):
                 pass
 
         family = font_family or _ui_font_family()
-        body_font = customtkinter.CTkFont(family=family, size=13)
-        btn_font = customtkinter.CTkFont(family=family, size=13, weight="bold")
+        body_font = customtkinter.CTkFont(family=family, size=15)
+        btn_font = customtkinter.CTkFont(family=family, size=15, weight="bold")
 
         container = customtkinter.CTkFrame(self, fg_color="transparent")
         container.pack(fill="both", expand=True, padx=20, pady=18)
@@ -185,7 +185,7 @@ class ConfirmDialog(customtkinter.CTkToplevel):
             font=body_font,
             text_color=COLORS["text_primary"],
             justify="left",
-            wraplength=320,
+            wraplength=360,
         )
         label.pack(anchor="w", pady=(0, 18))
 
@@ -197,7 +197,7 @@ class ConfirmDialog(customtkinter.CTkToplevel):
             text=cancel_text,
             font=body_font,
             width=88,
-            height=32,
+            height=36,
             corner_radius=6,
             fg_color=COLORS["bg_elevated"],
             hover_color=COLORS["bg_hover"],
@@ -211,7 +211,7 @@ class ConfirmDialog(customtkinter.CTkToplevel):
             text=confirm_text,
             font=btn_font,
             width=104,
-            height=32,
+            height=36,
             corner_radius=6,
             fg_color=COLORS["danger"] if danger else COLORS["accent"],
             hover_color=COLORS["danger_hover"] if danger else COLORS["accent_hover"],
@@ -304,8 +304,8 @@ class App(customtkinter.CTk):
 
     def _configure_window(self) -> None:
         self.title("PawClick")
-        self.geometry("720x530")
-        self.minsize(650, 530 if self._tray_available else 500)
+        self.geometry("800x570")
+        self.minsize(700, 560 if self._tray_available else 530)
         self.resizable(True, True)
 
         if sys.platform == "win32":
@@ -326,20 +326,20 @@ class App(customtkinter.CTk):
         family = _ui_font_family()
         mono = _mono_font_family()
         self._font_family = family
-        self.font_title = customtkinter.CTkFont(family=family, size=16, weight="bold")
-        self.font_section = customtkinter.CTkFont(family=family, size=13, weight="bold")
-        self.font_body = customtkinter.CTkFont(family=family, size=13)
-        self.font_btn = customtkinter.CTkFont(family=family, size=13, weight="bold")
-        self.font_small = customtkinter.CTkFont(family=family, size=11)
-        self.font_badge = customtkinter.CTkFont(family=family, size=12, weight="bold")
-        self.font_mono = customtkinter.CTkFont(family=mono, size=11)
+        self.font_title = customtkinter.CTkFont(family=family, size=18, weight="bold")
+        self.font_section = customtkinter.CTkFont(family=family, size=15, weight="bold")
+        self.font_body = customtkinter.CTkFont(family=family, size=15)
+        self.font_btn = customtkinter.CTkFont(family=family, size=15, weight="bold")
+        self.font_small = customtkinter.CTkFont(family=family, size=13)
+        self.font_badge = customtkinter.CTkFont(family=family, size=14, weight="bold")
+        self.font_mono = customtkinter.CTkFont(family=mono, size=13)
 
     # ------------------------------------------------------------------
     # UI Construction
     # ------------------------------------------------------------------
 
     def _build_layout(self) -> None:
-        self.grid_columnconfigure(0, weight=0, minsize=215)
+        self.grid_columnconfigure(0, weight=0, minsize=240)
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=0)
         self.grid_rowconfigure(1, weight=1)
@@ -396,8 +396,8 @@ class App(customtkinter.CTk):
                 right_bar,
                 text="縮至系統匣",
                 font=self.font_small,
-                width=82,
-                height=26,
+                width=92,
+                height=30,
                 corner_radius=6,
                 fg_color=COLORS["bg_elevated"],
                 hover_color=COLORS["bg_hover"],
@@ -450,8 +450,8 @@ class App(customtkinter.CTk):
             top,
             text="↻",
             font=self.font_body,
-            width=26,
-            height=26,
+            width=30,
+            height=30,
             corner_radius=6,
             fg_color=COLORS["bg_elevated"],
             hover_color=COLORS["bg_hover"],
@@ -464,8 +464,8 @@ class App(customtkinter.CTk):
             top,
             text="資料夾",
             font=self.font_small,
-            width=48,
-            height=26,
+            width=54,
+            height=30,
             corner_radius=6,
             fg_color=COLORS["bg_elevated"],
             hover_color=COLORS["bg_hover"],
@@ -479,7 +479,7 @@ class App(customtkinter.CTk):
             fg_color="transparent",
             scrollbar_button_color=COLORS["bg_elevated"],
             scrollbar_button_hover_color=COLORS["bg_hover"],
-            width=185,
+            width=210,
         )
         self.script_list.grid(row=1, column=0, sticky="nsew", padx=4, pady=2)
 
@@ -500,7 +500,7 @@ class App(customtkinter.CTk):
 
         # Row 0: Selected script header
         script_header = customtkinter.CTkFrame(workspace, fg_color="transparent")
-        script_header.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        script_header.grid(row=0, column=0, sticky="ew", pady=(0, 10))
         script_header.grid_columnconfigure(0, weight=1)
 
         self.script_title_label = customtkinter.CTkLabel(
@@ -516,8 +516,8 @@ class App(customtkinter.CTk):
             script_header,
             text="編輯腳本",
             font=self.font_small,
-            width=72,
-            height=28,
+            width=80,
+            height=32,
             corner_radius=6,
             fg_color=COLORS["bg_elevated"],
             hover_color=COLORS["bg_hover"],
@@ -534,7 +534,7 @@ class App(customtkinter.CTk):
             border_width=1,
             border_color=COLORS["border"],
         )
-        control_card.grid(row=1, column=0, sticky="ew", pady=(0, 8))
+        control_card.grid(row=1, column=0, sticky="ew", pady=(0, 10))
         control_card.grid_columnconfigure(0, weight=1)
         control_card.grid_columnconfigure(1, weight=1)
 
@@ -542,7 +542,7 @@ class App(customtkinter.CTk):
             control_card,
             text="▶ 開始",
             font=self.font_btn,
-            height=38,
+            height=42,
             corner_radius=8,
             fg_color=COLORS["accent"],
             hover_color=COLORS["accent_hover"],
@@ -555,7 +555,7 @@ class App(customtkinter.CTk):
             control_card,
             text="■ 停止",
             font=self.font_btn,
-            height=38,
+            height=42,
             corner_radius=8,
             fg_color=COLORS["danger"],
             hover_color=COLORS["danger_hover"],
@@ -587,7 +587,7 @@ class App(customtkinter.CTk):
             border_color=COLORS["border"],
         )
         self.settings_card = settings_card
-        settings_card.grid(row=2, column=0, sticky="ew", pady=(0, 8))
+        settings_card.grid(row=2, column=0, sticky="ew", pady=(0, 10))
         settings_card.grid_columnconfigure(1, weight=1)
 
         customtkinter.CTkLabel(
@@ -619,7 +619,7 @@ class App(customtkinter.CTk):
                 values=HOTKEY_PRESETS,
                 font=self.font_body,
                 dropdown_font=self.font_body,
-                height=30,
+                height=34,
                 corner_radius=6,
                 fg_color=COLORS["bg_elevated"],
                 border_color=COLORS["border"],
@@ -676,7 +676,7 @@ class App(customtkinter.CTk):
             border_width=1,
             border_color=COLORS["amber"],
         )
-        self.hotkey_error_frame.grid(row=3, column=0, sticky="ew", pady=(0, 8))
+        self.hotkey_error_frame.grid(row=3, column=0, sticky="ew", pady=(0, 10))
         self.hotkey_error_frame.grid_columnconfigure(0, weight=1)
 
         self.hotkey_error_label = customtkinter.CTkLabel(
@@ -700,7 +700,7 @@ class App(customtkinter.CTk):
             border_width=1,
             border_color=COLORS["danger_border"],
         )
-        self.script_error_frame.grid(row=4, column=0, sticky="nsew", pady=(0, 8))
+        self.script_error_frame.grid(row=4, column=0, sticky="nsew", pady=(0, 10))
         self.script_error_frame.grid_columnconfigure(0, weight=1)
         self.script_error_frame.grid_rowconfigure(1, weight=1)
 
@@ -722,7 +722,7 @@ class App(customtkinter.CTk):
             text="複製",
             font=self.font_small,
             width=46,
-            height=22,
+            height=26,
             corner_radius=5,
             fg_color=COLORS["bg_elevated"],
             hover_color=COLORS["bg_hover"],
@@ -735,7 +735,7 @@ class App(customtkinter.CTk):
             text="關閉",
             font=self.font_small,
             width=46,
-            height=22,
+            height=26,
             corner_radius=5,
             fg_color=COLORS["bg_elevated"],
             hover_color=COLORS["bg_hover"],
@@ -845,7 +845,7 @@ class App(customtkinter.CTk):
                 empty,
                 text="開啟腳本資料夾",
                 font=self.font_small,
-                height=28,
+                height=32,
                 corner_radius=6,
                 fg_color=COLORS["bg_elevated"],
                 hover_color=COLORS["bg_hover"],
@@ -859,7 +859,7 @@ class App(customtkinter.CTk):
                 self.script_list,
                 text=name,
                 font=self.font_body,
-                height=34,
+                height=38,
                 corner_radius=6,
                 anchor="w",
                 border_width=1,
