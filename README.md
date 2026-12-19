@@ -1,93 +1,77 @@
 # PawClick
 
-Give Me A Paw !
+PawClick 是 Windows 桌面自動化工具。用 Python 寫一個 `run()`，即可透過全域快捷鍵控制滑鼠、鍵盤、截圖和找圖。
 
-## Features
+## 執行
 
-- Use mss for screen capture (faster than pyautogui)
-- Image recognition and matching
-
-## Installation
-
-Install using pip:
+安裝 [uv](https://docs.astral.sh/uv/)，在專案根目錄執行下列指令。使用 Python 3.11 以上版本，建議使用 3.13。
 
 ```bash
-pip install .
+uv sync --locked --extra app --python 3.13
+uv run --no-sync python app.py
 ```
 
-## Usage
+將腳本放在 `scripts/`。預設按 **F1** 開始或繼續、**F2** 暫停、**Esc** 停止。每個腳本可配置獨立的快捷鍵與循環設定。可用 `Ctrl+F1`、`Shift+F2`、`mouse.left`、`mouse.right` 和 `mouse.middle` 等按鍵。
 
-Here are some basic examples:
+從原始碼啟動時，工作目錄是腳本與設定的基準路徑。portable 模式使用 EXE 所在目錄，移動資料夾時請保留 `scripts/`、腳本所需的圖片和 `pawclick.json`。設定檔需要可寫入的目錄。
 
-### Screen Capture
+## 撰寫腳本
+
+`scripts/auto_click.py` 每次執行點擊一次。啟用循環後會持續執行。
 
 ```python
-from pawclick import screenshot
+from pawclick import click, sleep
 
-# Capture the default monitor
-img = screenshot()
-
-# Capture specific region (x, y, width, height)
-img = screenshot((100, 100, 500, 500))
+def run():
+    click()
+    sleep(0.1)
 ```
 
-### Image Recognition
+按下開始時，PawClick 在獨立程序載入所選檔案一次。循環與暫停後繼續會沿用同一個模組。修改腳本後請先停止，再重新開始。只執行可信的檔案，腳本會繼承 PawClick 的系統權限。
+
+- **暫停**會在下一個 PawClick 操作、`sleep()` 或 `checkpoint()` 生效。長迴圈請主動呼叫 `checkpoint()`。第三方阻塞呼叫和 `time.sleep()` 需要等到返回。
+- **停止**會終止程序。不要依賴腳本中的 `finally` 儲存重要資料。父程序會嘗試釋放 PawClick 記錄的按鍵和滑鼠按鈕，無法追蹤其他套件自行送出的輸入。
+- **循環**每次呼叫 `run()` 的間隔至少約 10 ms。建議依操作需求在腳本中加入等待。
+
+## 找圖與等待
+
+下例會在指定範圍內等候最多 5 秒。找到圖片時點擊中心，接著等待圖片消失。
 
 ```python
-from pawclick import load_img, find_img_on_window
+from pawclick import click_img, wait_img_disappear
 
-# Load template image
-template = load_img("template.png")
-
-# Find image in current window
-positions = find_img_on_window(template)
-# Returns a list of found coordinates
+def run():
+    area = (100, 150, 600, 400)
+    if click_img("confirm.png", region=area, timeout=5):
+        wait_img_disappear("confirm.png", region=area, timeout=3)
 ```
 
-`find_img_on_window` returns an empty list if there is no active window
-or it is minimized. Coordinates are relative to the desktop. Both
-`pixel(x, y)` and `screenshot()` return RGB colors.
+圖片可以傳入路徑或 RGB NumPy 陣列。搜尋範圍 `region` 為 `(x, y, width, height)`。預設 `threshold=0` 需要完全相同，正值要求全圖 RGB 平均絕對誤差小於該值。縮小範圍通常比提高容許誤差更快。重複比對同一張圖片可在模組頂層用 `load_img()` 載入一次。
 
-## Dependencies
+| API | 行為 |
+|---|---|
+| `pixel(x, y)`、`screenshot(region=None, monitor=1)` | 取得 RGB tuple 或 RGB 陣列。monitor 0 代表所有螢幕 |
+| `find_img(frame, tile)` | 回傳圖片內的 `[[x, y]]` 或空清單，`find_all=True` 會依掃描順序列出全部結果 |
+| `find_img_on_screen(tile)`、`find_img_on_window(tile)` | 回傳桌面座標。視窗搜尋只支援 Windows，無有效前景視窗時回傳空清單 |
+| `wait_img(tile, timeout=5)` | 回傳第一筆左上角座標 `(x, y)`，逾時回傳 `None` |
+| `wait_img_disappear(tile, timeout=5)`、`wait_pixel(x, y, (r, g, b), timeout=5)` | 條件成立回傳 `True`，逾時回傳 `False` |
+| `click_img(tile, timeout=0)` | 點擊成功回傳 `True`，找不到時不移動也不點擊 |
+| `move(x, y)`、`position()`、`click("left")` | 移動滑鼠、讀取位置、點擊 |
+| `keypress("ctrl+c")`、`write("文字")` | 按下並放開組合鍵、逐字輸入 |
+| `hold("shift", 1)`、`drag(x, y, duration=0.3)` | 按住指定秒數、從目前位置拖曳。暫停會提前放開 |
 
-- pygetwindow
-- keyboard
-- mouse
-- mss
-- Pillow
-- numpy
+時間單位為秒。`wait_*` 預設持續等待，每 0.1 秒檢查一次。設定 `timeout=0` 僅檢查一次。建立在第三方套件上的腳本需要在同一個 Python 環境中提供相關依賴。
 
-## GUI Application
-
-- Build with CustomTkinter
-- Script selection and management
-- Configurable hotkeys for start/pause/stop
-
-### Installation
+## 驗證
 
 ```bash
-pip install .[app]
-```
-### Run the App
-
-```bash
-python app.py
+uv run --no-sync python -m unittest discover -s tests
+uv run --no-sync python benchmarks/benchmark.py
 ```
 
-### Scripts and portable data
+Benchmark 使用合成 RGB 圖片與空腳本，回報五次執行的中位數，不會控制真實桌面。
 
-Place trusted Python scripts with a callable `run()` in `scripts/`. Load
-registers hotkeys and saves the last loaded script, its keys and Loop setting
-in `pawclick.json`. The first Start creates a worker and runs the module once.
-Pause takes effect between calls to `run()`. Stop terminates the worker, even
-during a blocking call. Loading a script again starts a fresh session.
-
-When running from source, the working directory is the data directory.
-For a packaged application, `scripts/` and `pawclick.json` live beside the EXE.
-The worker resolves relative paths from that same directory. Move the whole
-folder together and use a writable location to keep settings between runs.
-Restoring a selection never starts a script. Only run trusted scripts because
-the worker inherits the application's privileges.
+程式的警告與錯誤會記錄在資料目錄的 `pawclick.log`，檔案達 512 KB 時會輪替，保留一份舊紀錄。
 
 ### Build an executable
 
