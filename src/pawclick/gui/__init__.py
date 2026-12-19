@@ -1,6 +1,7 @@
 """Desktop entry point. Spawned workers must not initialize Tk."""
 
 import multiprocessing as mp
+import sys
 
 
 def main():
@@ -22,6 +23,16 @@ def main():
         file.setLevel(logging.WARNING)
         file.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
         logger.addHandler(file)
+
+    if sys.argv[1:] == ["--self-test"]:
+        from .self_test import run
+
+        try:
+            run()
+        except Exception:
+            logger.exception("Portable self-test failed")
+            raise SystemExit(1) from None
+        return
 
     from .app import main as run_app
 

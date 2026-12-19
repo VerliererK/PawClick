@@ -73,14 +73,17 @@ Benchmark 使用合成 RGB 圖片與空腳本，回報五次執行的中位數�
 
 程式的警告與錯誤會記錄在資料目錄的 `pawclick.log`，檔案達 512 KB 時會輪替，保留一份舊紀錄。
 
-### Build an executable
+## 手動建置 Windows portable 版本
 
-1. Install Nuitka:
-```bash
-pip install nuitka
-```
+在 GitHub 開啟 **Actions → Windows portable → Run workflow**，選擇要建置的分支。首次使用前，`.github/workflows/portable.yml` 必須已經存在於預設分支。
 
-2. Build the application:
-```bash
-python -m nuitka --standalone --onefile --onefile-tempdir-spec="{CACHE_DIR}/PawClick" --lto=yes --follow-imports --windows-uac-admin --windows-icon-from-ico=src/pawclick/assets/icon.ico --windows-console-mode=disable --enable-plugin=tk-inter --include-package=pawclick --include-data-files=src/pawclick/assets/icon.ico=assets/icon.ico app.py
-```
+同一次執行會在兩台 Windows x64 Runner 上分別建置。完成後，從執行頁面下方的 **Artifacts** 下載需要的 ZIP。
+
+| 檔案 | 封裝方式 |
+|---|---|
+| `PawClick-nuitka-windows-x64.zip` | Nuitka Standalone |
+| `PawClick-pyinstaller-windows-x64.zip` | PyInstaller Onedir |
+
+將每個 ZIP 解壓到各自的資料夾，保留所有相依檔案，直接執行 `PawClick.exe`。不需在使用者電腦上安裝 Python。初次比較時，建議兩個版本都先使用內附的 `scripts/auto_click.py`。請只在適合連點的視窗按 F1。
+
+每個建置工作都會執行測試，並將 ZIP 解壓至新路徑，透過 `PawClick.exe --self-test` 開啟視窗及執行暫存的找圖腳本。通過後才上傳該版本。Push、Pull Request 和 Tag 不會觸發打包，也不會自動發布 Release。

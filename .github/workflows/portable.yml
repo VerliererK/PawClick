@@ -1,0 +1,48 @@
+name: Windows portable
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows x64 / ${{ matrix.builder }}
+    runs-on: windows-2022
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - builder: nuitka
+            package: Nuitka==4.4.4
+          - builder: pyinstaller
+            package: PyInstaller==6.22.3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install application and build tool
+        run: |
+          uv sync --locked --extra app --no-editable --python "$env:pythonLocation\python.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          uv pip install --python .venv\Scripts\python.exe "${{ matrix.package }}"
+
+      - name: Run tests
+        run: .venv\Scripts\python.exe -m unittest discover -s tests
+
+      - name: Build and verify portable ZIP
+        run: .venv\Scripts\python.exe tools\build_windows.py ${{ matrix.builder }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/PawClick-${{ matrix.builder }}-windows-x64.zip
+          archive: false
+          if-no-files-found: error
