@@ -26,3 +26,15 @@ class CaptureTests(unittest.TestCase):
         frame = np.array([[[0, 0, 0], [10, 20, 30]]], dtype=np.uint8)
         with patch("pawclick.window.foreground_region", return_value=(-5, 10, 2, 1)), patch("pawclick.images.screenshot", return_value=frame):
             self.assertEqual(find_img_on_window(frame[:, 1:]), [[-4, 10]])
+
+    def test_click_img_only_clicks_on_match_and_uses_center(self):
+        from pawclick import click_img
+
+        tile = np.ones((2, 4, 3), dtype=np.uint8)
+        with patch("pawclick.images.screenshot", side_effect=[tile, tile * 0]), \
+                patch("pawclick.images.move") as move, patch("pawclick.images.click") as click:
+            region = (-8, 20, 4, 2)
+            self.assertTrue(click_img(tile, region=region))
+            self.assertFalse(click_img(tile, region=region))
+            move.assert_called_once_with(-6, 21)
+            click.assert_called_once_with("left")

@@ -32,11 +32,11 @@ def _load_script(script_name, scripts_dir):
     return module
 
 
-def script_worker(script_name, scripts_dir, running_event, loop, status_queue, working_dir=None):
+def script_worker(script_name, scripts_dir, running_event, loop, status_queue, working_dir, held_input):
     try:
         if working_dir:
             os.chdir(working_dir)
-        runtime.attach(running_event, status_queue)
+        runtime.attach(running_event, status_queue, held_input)
         runtime.checkpoint()
         module = _load_script(script_name, scripts_dir)
         run = getattr(module, "run", None)

@@ -1,56 +1,86 @@
-"""Public helpers. Load desktop and image libraries only on first use."""
+"""Desktop image search, waiting and click actions."""
 
-from typing import TYPE_CHECKING
+import os
+import time
 
-from .capture import screenshot
+from .capture import load_img, pixel, screenshot
+from .input import click, move
+from .runtime import checkpoint, sleep
 
-if TYPE_CHECKING:
-    import numpy as np
+
+def _image(value):
+    return load_img(value) if isinstance(value, (str, os.PathLike)) else value
 
 
-def find_img(large_image: "np.ndarray", small_image: "np.ndarray", threshold=0, find_all=False) -> list:
-    """Return [x, y] matches in row-major order, including overlaps.
-
-    Zero requires equality. Positive thresholds require mean absolute error
-    across all RGB values strictly below the given threshold.
-    """
+def find_img(large_image, small_image, threshold=0, find_all=False):
+    """Match in scan order. Positive thresholds are exclusive RGB MAE limits."""
     from .matching import match
 
-    return match(large_image, small_image, threshold, find_all)
+    return match(_image(large_image), _image(small_image), threshold, find_all)
 
 
-def find_img_on_screen(image: "np.ndarray", region: tuple = None, threshold=0, find_all: bool = False) -> list:
-    """
-    Find image on screen
-    Args:
-        image (numpy array): Template image to find
-        region (tuple, optional): Search region (x, y, width, height)
-        threshold (int, optional): Threshold for image matching
-        find_all (bool, optional): Whether to return all matches or just the first one
-    Returns:
-        list: List of coordinates where template is found
-    """
-    pos = find_img(screenshot(region), image, threshold=threshold, find_all=find_all)
-    if region:
-        for p in pos:
-            p[0] += region[0]
-            p[1] += region[1]
-    return pos
+def find_img_on_screen(image, region=None, threshold=0, find_all=False):
+    """Return desktop coordinates, including the monitor or region offset."""
+    from .capture import _capture
+
+    if region is None:
+        monitor = _capture(False).monitors[1]
+        region = (monitor["left"], monitor["top"], monitor["width"], monitor["height"])
+    hits = find_img(screenshot(region), image, threshold, find_all)
+    return [[x + region[0], y + region[1]] for x, y in hits]
 
 
-def find_img_on_window(image: "np.ndarray", threshold=0, find_all: bool = False) -> list:
-    """
-    Find image on active window
-    Args:
-        image (numpy array): Template image to find
-        threshold (int, optional): Threshold for image matching
-        find_all (bool, optional): Whether to return all matches or just the first one
-    Returns:
-        list: List of coordinates where template is found
-    """
+def find_img_on_window(image, threshold=0, find_all=False):
+    """Search the foreground window only, never the whole screen as fallback."""
     from .window import foreground_region
 
     region = foreground_region()
-    if region is None:
-        return []
-    return find_img_on_screen(image, region=region, threshold=threshold, find_all=find_all)
+    return [] if region is None else find_img_on_screen(image, region, threshold, find_all)
+
+
+def _wait(check, timeout, interval):
+    if interval <= 0 or (timeout is not None and timeout < 0):
+        raise ValueError("Use a positive interval and non-negative timeout")
+    deadline = None if timeout is None else time.monotonic() + timeout
+    while True:
+        checkpoint()
+        result = check()
+        if result:
+            return result
+        remaining = interval if deadline is None else deadline - time.monotonic()
+        if remaining <= 0:
+            return None
+        sleep(min(interval, remaining))
+
+
+def wait_img(image, timeout=None, *, region=None, threshold=0, interval=0.1):
+    """Return the first match's top-left (x, y), or None on timeout."""
+    tile = _image(image)
+
+    def locate():
+        hits = find_img_on_screen(tile, region, threshold)
+        return tuple(hits[0]) if hits else None
+
+    return _wait(locate, timeout, interval)
+
+
+def wait_img_disappear(image, timeout=None, *, region=None, threshold=0, interval=0.1):
+    tile = _image(image)
+    return bool(_wait(lambda: not find_img_on_screen(tile, region, threshold), timeout, interval))
+
+
+def wait_pixel(x, y, color, timeout=None, *, interval=0.1):
+    rgb = tuple(color)
+    return bool(_wait(lambda: pixel(x, y) == rgb, timeout, interval))
+
+
+def click_img(image, timeout=0, *, region=None, threshold=0, button="left"):
+    """Click the center of the first match. By default check just once."""
+    tile = _image(image)
+    hit = wait_img(tile, timeout, region=region, threshold=threshold)
+    if hit is None:
+        return False
+    h, w = tile.shape[:2]
+    move(hit[0] + w // 2, hit[1] + h // 2)
+    click(button)
+    return True

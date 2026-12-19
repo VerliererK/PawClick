@@ -1,11 +1,12 @@
 import logging
 import multiprocessing as mp
 import queue
-import traceback
 import threading
+import traceback
 from typing import Callable, Optional
 
 from pawclick.hotkeys import HotkeyManager
+from pawclick.input import release_held
 from pawclick.worker import script_worker
 
 logger = logging.getLogger(__name__)
@@ -51,6 +52,7 @@ class ScriptRunner:
         self._listener_thread = None
         self._status_queue = None
         self._running_event = None
+        self._held_input = None
 
         self._hotkeys.bind(self, startkey, pausekey, stopkey)
         logger.info("ScriptRunner prepared (script=%s, loop=%s)", script_name, loop)
@@ -61,10 +63,11 @@ class ScriptRunner:
         self._running_event = ctx.Event()
         self._running_event.set()
         self._status_queue = ctx.Queue()
+        self._held_input = mp.RawArray("c", 256)
         self._process = ctx.Process(
             target=script_worker,
             args=(self._script_name, self._scripts_dir, self._running_event,
-                  self.loop, self._status_queue, self._working_dir),
+                  self.loop, self._status_queue, self._working_dir, self._held_input),
         )
         self._process.start()
         self._listener_thread = threading.Thread(target=self._listen_status, daemon=True)
@@ -175,6 +178,11 @@ class ScriptRunner:
         try:
             if self._process is not None:
                 self._terminate_worker()
+                if self._held_input.value:
+                    try:
+                        release_held(self._held_input.value.decode())
+                    except Exception:
+                        logger.exception("Failed to release held script input")
             listener = self._listener_thread
             if listener is not None and current_thread is not listener and listener.ident is not None:
                 listener.join(timeout=max(0.1, self.stop_timeout_s))
@@ -224,6 +232,7 @@ class ScriptRunner:
                 logger.exception("Failed to close script process handle")
             else:
                 self._process = None
+        self._held_input = None
         self._running_event = None
 
     def wait(self):

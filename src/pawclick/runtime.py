@@ -4,16 +4,22 @@ import time
 
 _running = None
 _status = None
+held_input = None
 
 
-def attach(running, status):
-    global _running, _status
+def attach(running, status, held):
+    global _running, _status, held_input
+    held_input = held
     _running, _status = running, status
+
+
+def pause_requested():
+    return _running is not None and not _running.is_set()
 
 
 def checkpoint():
     """Wait here if Pause was requested. Safe to call outside a worker."""
-    if _running is not None and not _running.is_set():
+    if pause_requested():
         _status.put(("paused", None))
         _running.wait()
 
