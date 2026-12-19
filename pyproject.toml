@@ -6,19 +6,17 @@ build-backend = "setuptools.build_meta"
 name = "pawclick"
 version = "0.1.5"
 dependencies = [
-    "pygetwindow",
-    "keyboard",
-    "mouse",
-    "mss",
+    "pynput>=1.8.2",
+    "mss>=10.2",
     "Pillow",
     "numpy",
 ]
-requires-python = ">=3.6"
-description = "..."
+requires-python = ">=3.11"
+description = "Desktop automation with Python scripts, image matching and global shortcuts"
 readme = "README.md"
 classifiers = [
     "Programming Language :: Python :: 3",
-    "Operating System :: OS Independent",
+    "Operating System :: Microsoft :: Windows",
     "License :: OSI Approved :: MIT License",
 ]
 
@@ -26,7 +24,7 @@ classifiers = [
 name = "VerliererK"
 
 [project.optional-dependencies]
-app = ["customtkinter"]
+app = ["customtkinter>=5.2", "pystray>=0.19; sys_platform == 'win32'"]
 
 [project.scripts]
 pawclick = "pawclick.gui.app:main"

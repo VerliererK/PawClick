@@ -20,7 +20,7 @@ class StartupTests(unittest.TestCase):
         self.check_clean_import("""
             from pawclick import click, screenshot, find_img_on_window
             from pawclick.runner import ScriptRunner
-            for name in ('numpy', 'pygetwindow', 'PIL', 'mss', 'keyboard', 'mouse', 'customtkinter'):
+            for name in ('numpy', 'pynput', 'PIL', 'mss', 'customtkinter'):
                 assert name not in sys.modules, name
         """)
 

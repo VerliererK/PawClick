@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from .capture import load_img, pixel, screenshot
+from .capture import screenshot
 
 if TYPE_CHECKING:
     import numpy as np
@@ -48,42 +48,9 @@ def find_img_on_window(image: "np.ndarray", threshold=0, find_all: bool = False)
     Returns:
         list: List of coordinates where template is found
     """
-    import pygetwindow as gw
+    from .window import foreground_region
 
-    active_window = gw.getActiveWindow()
-    if not active_window or active_window.isMinimized:
-        return []
-    region = (active_window.left, active_window.top, active_window.width, active_window.height)
-    if region[2] <= 0 or region[3] <= 0:
+    region = foreground_region()
+    if region is None:
         return []
     return find_img_on_screen(image, region=region, threshold=threshold, find_all=find_all)
-
-
-def keypress(key: str):
-    import keyboard
-
-    keyboard.press_and_release(key)
-
-
-def write(text: str):
-    import keyboard
-
-    keyboard.write(text)
-
-
-def click(button: str = 'left'):
-    import mouse
-
-    mouse.click(button)
-
-
-def move(x: int, y: int, absolute=True):
-    import mouse
-
-    mouse.move(x, y, absolute=absolute)
-
-
-def position():
-    import mouse
-
-    return mouse.get_position()
