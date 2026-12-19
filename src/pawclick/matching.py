@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from .runtime import checkpoint
+
 
 def _exact_candidates(frame, tile, rows, cols):
     # The upper-left pixel is often the background of a UI control. Estimate
@@ -65,6 +67,7 @@ def match(frame, tile, threshold, find_all):
     matches = []
     band = max(1, 262144 // cols)
     for top in range(0, rows, band):
+        checkpoint()
         n = min(band, rows - top)
         strip = frame[top:top + n + h - 1]
         if not threshold:
@@ -74,7 +77,24 @@ def match(frame, tile, threshold, find_all):
         else:
             candidates = np.indices((n, cols)).reshape(2, -1)
 
-        for row, col in zip(*candidates):
+        ys, xs = candidates
+        if threshold and len(ys) > 16:
+            # The view is zero-copy. Gather only bounded batches of candidates,
+            # never the full (screen x template) tensor.
+            windows = np.lib.stride_tricks.sliding_window_view(strip, (h, w), axis=(0, 1))
+            windows = np.moveaxis(windows, 2, -1)
+            batch = max(1, 262144 // tile.size)
+            for i in range(0, len(ys), batch):
+                checkpoint()
+                yy, xx = ys[i:i + batch], xs[i:i + batch]
+                errors = np.abs(windows[yy, xx] - target).mean(axis=(1, 2, 3))
+                for j in np.flatnonzero(errors < threshold):
+                    matches.append([int(xx[j]), top + int(yy[j])])
+                    if not find_all:
+                        return matches
+            continue
+
+        for row, col in zip(ys, xs):
             y, x = top + int(row), int(col)
             region = frame[y:y + h, x:x + w]
             if threshold:

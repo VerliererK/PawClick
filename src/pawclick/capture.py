@@ -1,52 +1,42 @@
-"""Public helpers. Load desktop and image libraries only on first use."""
+"""RGB screen capture with one reusable MSS session per cursor mode."""
 
-from typing import TYPE_CHECKING
+import atexit
+from functools import cache
 
-if TYPE_CHECKING:
+from .runtime import checkpoint
+
+
+@cache
+def _capture(with_cursor):
+    from mss import MSS
+
+    session = MSS(with_cursor=True) if with_cursor else MSS()
+    atexit.register(session.close)
+    return session
+
+
+def pixel(x, y):
+    """Return the RGB tuple at desktop coordinates (x, y)."""
+    checkpoint()
+    shot = _capture(False).grab({"top": y, "left": x, "width": 1, "height": 1})
+    return shot.pixel(0, 0)
+
+
+def screenshot(region=None, monitor=1, with_cursor=False):
+    """Capture (x, y, width, height) or a monitor as an RGB uint8 array."""
     import numpy as np
 
-
-def _capture(with_cursor=False):
-    import mss
-
-    # mss 10.2 introduced MSS and deprecated the original factory.
-    factory = mss.MSS if hasattr(mss, "MSS") else mss.mss
-    return factory(with_cursor=True) if with_cursor else factory()
-
-
-def pixel(x, y) -> tuple:
-    """
-    Get pixel color at specified coordinates
-    Returns:
-        tuple: RGB color (r, g, b)
-    """
-    with _capture() as sct:
-        im = sct.grab({'top': y, 'left': x, 'width': 1, 'height': 1})
-        return im.pixel(0, 0)
+    checkpoint()
+    session = _capture(bool(with_cursor))
+    if region is None:
+        bounds = session.monitors[monitor]
+    else:
+        x, y, width, height = region
+        bounds = {"top": y, "left": x, "width": width, "height": height}
+    return np.asarray(session.grab(bounds), dtype=np.uint8)[:, :, 2::-1]
 
 
-def screenshot(region=None, monitor=1, with_cursor=False) -> "np.ndarray":
-    """
-    Capture screen using mss library
-    Args:
-        region (tuple, optional): Screenshot region (x, y, width, height)
-        monitor (int, optional): Monitor index (0=all, 1=primary, 2+=others)
-    Returns:
-        numpy array: Screenshot image in RGB format
-    """
-    import numpy as np
-
-    with _capture(with_cursor) as sct:
-        if region is None:
-            mon = sct.monitors[monitor]
-        else:
-            mon = {'top': region[1], 'left': region[0], 'width': region[2], 'height': region[3]}
-        im = sct.grab(mon)
-    img = np.asarray(im, dtype=np.uint8)
-    return np.flip(img[:, :, :3], 2)
-
-
-def load_img(img_file) -> "np.ndarray":
+def load_img(img_file):
     import numpy as np
     from PIL import Image
 

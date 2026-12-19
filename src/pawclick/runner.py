@@ -85,7 +85,7 @@ class ScriptRunner:
             if status_queue is None:
                 return
             try:
-                kind, payload = status_queue.get(timeout=0.1)
+                kind, payload = status_queue.get(timeout=0.025)
             except queue.Empty:
                 # Process exited unexpectedly (crash / sys.exit in script).
                 process = self._process

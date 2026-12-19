@@ -11,7 +11,7 @@ class CaptureTests(unittest.TestCase):
     def test_pixel_and_region_have_same_rgb_order(self):
         shot = ScreenShot.from_size(bytearray([30, 20, 10, 255]), 1, 1)
         with patch("pawclick.capture._capture") as factory:
-            capture = factory.return_value.__enter__.return_value
+            capture = factory.return_value
             capture.grab.return_value = shot
             self.assertEqual(pixel(-5, 10), (10, 20, 30))
             self.assertEqual(screenshot((-5, 10, 1, 1))[0, 0].tolist(), [10, 20, 30])
