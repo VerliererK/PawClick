@@ -3,6 +3,7 @@ import logging
 import multiprocessing as mp
 import os
 import sys
+import threading
 from importlib import resources
 
 import customtkinter
@@ -150,6 +151,7 @@ class CustomHotkeyDialog(customtkinter.CTkToplevel):
 class App(customtkinter.CTk):
     def __init__(self):
         self.runner = None
+        self._state_changed = threading.Event()
         self.hotkey_manager = HotkeyManager()
         self.library = ScriptLibrary(application_dir())
         self.hotkey_options = {
@@ -181,6 +183,7 @@ class App(customtkinter.CTk):
         self.font = customtkinter.CTkFont(size=16, family="Noto Sans CJK TC")
         self.create_widgets()
         self.protocol("WM_DELETE_WINDOW", self.on_close)
+        self.after(40, self._sync_runner)
         self.after(1500, self._refresh_scripts)
 
     def on_close(self):
@@ -327,10 +330,18 @@ class App(customtkinter.CTk):
             self.checkbox_loop.deselect()
 
     def on_script_state_change(self, paused, stopped):
-        # on_state_change may be called from background threads (hotkey callbacks,
-        # listener thread). Schedule all widget updates on the main thread via
-        # after(), which is the only tkinter method safe to call from any thread.
-        self.after(0, lambda: self._apply_state(paused, stopped))
+        # A hook or listener can notify while Tk is blocking in stop().
+        # Never call Tcl from that thread, even to schedule an after() call.
+        self._state_changed.set()
+
+    def _sync_runner(self):
+        if self._state_changed.is_set():
+            self._state_changed.clear()
+            # A late notification from a previous session must not overwrite
+            # the current session's state.
+            state = self.runner.state() if self.runner else (True, True)
+            self._apply_state(*state)
+        self.after(40, self._sync_runner)
 
     def _apply_state(self, paused, stopped):
         self.btn_load.configure(state="normal" if stopped else "disabled")
@@ -371,7 +382,7 @@ class App(customtkinter.CTk):
                 on_state_change=self.on_script_state_change,
             )
 
-            self.on_script_state_change(True, False)
+            self._apply_state(*self.runner.state())
             self.library.remember(script_name, settings)
             logging.info("Loaded %s successfully.", script_name)
         except Exception as e:
@@ -389,6 +400,7 @@ class App(customtkinter.CTk):
         if self.runner:
             self.runner.stop()
             self.runner = None
+            self._apply_state(True, True)
 
     def run(self):
         self.mainloop()

@@ -88,7 +88,7 @@ class ScriptRunner:
                 if process is not None and not process.is_alive() and not self.stopped:
                     self.stop()
                 continue
-            except (AttributeError, OSError, ValueError):
+            except (AttributeError, EOFError, OSError, ValueError):
                 if self._listener_exit.is_set():
                     return
                 logger.exception("Status queue failed")
@@ -109,6 +109,11 @@ class ScriptRunner:
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
+
+    def state(self):
+        """Read the current pause and stop flags as a single snapshot."""
+        with self._lock:
+            return self.paused, self.stopped
 
     def start(self):
         try:

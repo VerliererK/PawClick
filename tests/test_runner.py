@@ -1,8 +1,8 @@
 import queue
 import sys
+import tempfile
 import threading
 import time
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -195,6 +195,56 @@ class ScriptProcessTests(unittest.TestCase):
             self.runner.start()
             self.assertTrue(self.paused.wait(5))
             self.assertEqual(self.output.read_text(), "load" + "run" * count)
+
+    def test_switch_sessions_reads_new_source_and_ignores_old_commands(self):
+        source = (
+            "from pathlib import Path\n"
+            "def run():\n"
+            "    with Path('result.txt').open('a') as f: f.write('A')\n"
+        )
+        self.prepare(source)
+        first = self.runner
+        first.start()
+        self.assertTrue(self.paused.wait(5))
+        first.stop()
+        self.paused.clear()
+        self.prepare(source.replace("'A'", "'B'"))
+        first.start()
+        self.assertEqual(first.state(), (True, True))
+        self.assertEqual(self.runner.state(), (True, False))
+        self.runner.start()
+        self.assertTrue(self.paused.wait(5))
+        self.assertEqual(self.output.read_text(), "AB")
+
+    def test_loop_pause_and_resume_in_same_process(self):
+        self.prepare(
+            "from pathlib import Path\n"
+            "import time\n"
+            "def run():\n"
+            "    with Path('result.txt').open('a') as f: f.write('x')\n"
+            "    time.sleep(0.01)\n",
+            loop=True,
+        )
+        self.runner.start()
+        worker = self.runner._process
+        self.wait_for_size(2)
+        self.runner.pause()
+        self.assertEqual(self.runner.state(), (True, False))
+        time.sleep(0.05)
+        size = self.output.stat().st_size
+        time.sleep(0.05)
+        self.assertEqual(self.output.stat().st_size, size)
+        self.runner.start()
+        self.wait_for_size(size + 2)
+        self.assertIs(worker, self.runner._process)
+
+    def wait_for_size(self, size):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if self.output.exists() and self.output.stat().st_size >= size:
+                return
+            time.sleep(0.01)
+        self.fail("Worker did not write the expected output")
 
     def test_invalid_script_stops_and_cleans_up(self):
         self.prepare("run = None")
