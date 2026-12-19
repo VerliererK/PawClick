@@ -4,7 +4,7 @@ import unittest
 from collections import namedtuple
 from unittest.mock import Mock, patch
 
-from pawclick.gui.runner import ScriptRunner
+from pawclick.runner import ScriptRunner
 from pawclick.hotkeys import HotkeyManager
 
 
@@ -18,6 +18,11 @@ class HotkeyTests(unittest.TestCase):
         self.addCleanup(modules.stop)
         self.manager = HotkeyManager()
         self.addCleanup(self.manager.close)
+
+    def test_duplicate_shortcuts_are_rejected_before_registration(self):
+        with self.assertRaises(ValueError):
+            self.manager.bind(Mock(), "Ctrl + F1", "f1+ctrl", "esc")
+        self.keyboard.add_hotkey.assert_not_called()
 
     def test_switch_reuses_hooks_and_detaches_old_target(self):
         first, second = Mock(), Mock()

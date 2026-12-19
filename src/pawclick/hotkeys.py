@@ -15,6 +15,9 @@ class HotkeyManager:
 
     def bind(self, target, start, pause, stop):
         keys = tuple(key.strip().lower() if key else None for key in (start, pause, stop))
+        enabled = [frozenset(part.strip() for part in k.split("+")) for k in keys if k]
+        if len(set(enabled)) != len(enabled):
+            raise ValueError("開始、暫停與停止不能使用相同的快捷鍵")
         with self._lock:
             if self._target is not None and self._target is not target:
                 raise RuntimeError("Stop the current script before binding another")

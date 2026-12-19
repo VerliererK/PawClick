@@ -19,7 +19,7 @@ class StartupTests(unittest.TestCase):
     def test_public_api_and_runner_do_not_initialize_backends(self):
         self.check_clean_import("""
             from pawclick import click, screenshot, find_img_on_window
-            from pawclick.gui.runner import ScriptRunner
+            from pawclick.runner import ScriptRunner
             for name in ('numpy', 'pygetwindow', 'PIL', 'mss', 'keyboard', 'mouse', 'customtkinter'):
                 assert name not in sys.modules, name
         """)

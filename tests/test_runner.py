@@ -11,7 +11,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from pawclick.gui import runner as runner_module
+from pawclick import runner as runner_module
 
 
 class FakeQueue:
@@ -252,7 +252,26 @@ class ScriptProcessTests(unittest.TestCase):
             self.runner.start()
             self.assertTrue(self.stopped.wait(5))
         self.assertIn("not callable", logs.output[0])
+        self.assertIn("not callable", self.runner.error)
         self.assertIsNone(self.runner._process)
+
+    def test_pause_inside_a_single_run(self):
+        self.prepare(
+            "from pawclick import sleep\n"
+            "from pathlib import Path\n"
+            "def run():\n"
+            "    Path('result.txt').write_text('a')\n"
+            "    sleep(0.25)\n"
+            "    Path('result.txt').write_text('ab')\n"
+        )
+        self.runner.start()
+        self.wait_for_size(1)
+        self.runner.pause()
+        time.sleep(0.35)
+        self.assertFalse(self.runner.pause_pending)
+        self.assertEqual(self.output.read_text(), "a")
+        self.runner.start()
+        self.wait_for_size(2)
 
     def test_stop_interrupts_a_running_sleep(self):
         self.prepare(

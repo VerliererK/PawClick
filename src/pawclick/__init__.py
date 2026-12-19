@@ -1,3 +1,4 @@
+from .runtime import checkpoint, sleep
 from .utils import (
     pixel,
     screenshot,

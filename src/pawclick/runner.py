@@ -1,6 +1,7 @@
 import logging
 import multiprocessing as mp
 import queue
+import traceback
 import threading
 from typing import Callable, Optional
 
@@ -31,6 +32,8 @@ class ScriptRunner:
         self._lock = threading.Lock()
         self.paused = True
         self.stopped = False
+        self.pause_pending = False
+        self.error = None
         self.loop = loop
         self.on_state_change = on_state_change
         self.stop_timeout_s = stop_timeout_s
@@ -56,6 +59,7 @@ class ScriptRunner:
         # Called once under _lock. Avoid forking Tk or hook threads on POSIX.
         ctx = mp.get_context("spawn")
         self._running_event = ctx.Event()
+        self._running_event.set()
         self._status_queue = ctx.Queue()
         self._process = ctx.Process(
             target=script_worker,
@@ -85,14 +89,13 @@ class ScriptRunner:
             except queue.Empty:
                 # Process exited unexpectedly (crash / sys.exit in script).
                 process = self._process
-                if process is not None and not process.is_alive() and not self.stopped:
-                    self.stop()
+                if process is not None and not self.stopped and not process.is_alive():
+                    self._fail(f"Script process exited unexpectedly (exit code {process.exitcode})")
                 continue
             except (AttributeError, EOFError, OSError, ValueError):
                 if self._listener_exit.is_set():
                     return
-                logger.exception("Status queue failed")
-                self.stop()
+                self._fail(traceback.format_exc())
                 return
 
             if kind == "paused":
@@ -100,11 +103,17 @@ class ScriptRunner:
                     if self.stopped or self._running_event.is_set():
                         continue
                     self.paused = True
+                    self.pause_pending = False
                     paused, stopped = self.paused, self.stopped
                 self._notify(paused, stopped)
             elif kind == "error":
-                logger.error("Error in script process:\n%s", payload)
-                self.stop()
+                self._fail(payload)
+
+    def _fail(self, message):
+        if not self.stopped:
+            self.error = message
+            logger.error("Script %s failed:\n%s", self._script_name, message)
+            self.stop()
 
     # ------------------------------------------------------------------
     # Public API
@@ -122,10 +131,12 @@ class ScriptRunner:
                     return
                 if self._process is None:
                     self._spawn_worker()
+                else:
+                    self._running_event.set()
                 self.paused = False
-                self._running_event.set()
+                self.pause_pending = False
         except Exception:
-            self.stop()
+            self._fail(traceback.format_exc())
             raise
         self._notify(False, False)
 
@@ -134,6 +145,7 @@ class ScriptRunner:
             if self.stopped or self.paused:
                 return
             self.paused = True
+            self.pause_pending = True
             self._running_event.clear()
         self._notify(True, False)
 
@@ -147,6 +159,7 @@ class ScriptRunner:
                 already_stopped = False
                 self.paused = True
                 self.stopped = True
+                self.pause_pending = False
                 paused, stopped = self.paused, self.stopped
 
         if already_stopped:

@@ -5,7 +5,10 @@ import importlib.util
 import os
 from pathlib import Path
 import sys
+import time
 import traceback
+
+from . import runtime
 
 
 def _load_script(script_name, scripts_dir):
@@ -33,18 +36,23 @@ def script_worker(script_name, scripts_dir, running_event, loop, status_queue, w
     try:
         if working_dir:
             os.chdir(working_dir)
+        runtime.attach(running_event, status_queue)
+        runtime.checkpoint()
         module = _load_script(script_name, scripts_dir)
         run = getattr(module, "run", None)
         if not callable(run):
             raise TypeError(f"{script_name}.run is not callable")
 
-        # Pause takes effect between calls. The parent terminates this process
-        # on Stop, including when arbitrary script code blocks inside run().
         while True:
-            running_event.wait()
+            runtime.checkpoint()
+            started = time.monotonic()
             run()
             if not loop:
                 running_event.clear()
-                status_queue.put(("paused", None))
-    except Exception:
+            else:
+                # Cap otherwise empty loops at roughly 100 iterations per second.
+                remaining = 0.01 - (time.monotonic() - started)
+                if remaining > 0:
+                    runtime.sleep(remaining)
+    except BaseException:
         status_queue.put(("error", traceback.format_exc()))

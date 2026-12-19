@@ -1,7 +1,6 @@
-import time
-from pawclick import click
+from pawclick import click, sleep
 
 
 def run():
     click()
-    time.sleep(0.1)
+    sleep(0.1)

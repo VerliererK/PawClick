@@ -11,7 +11,7 @@ from PIL import Image
 
 from pawclick.hotkeys import HotkeyManager
 from pawclick.scripts import ScriptLibrary, application_dir
-from .runner import ScriptRunner
+from pawclick.runner import ScriptRunner
 
 logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s", level=logging.INFO
