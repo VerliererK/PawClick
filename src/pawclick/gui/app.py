@@ -1074,19 +1074,18 @@ class App(customtkinter.CTk):
     def _runner_snapshot(self):
         runner = self.runner
         if runner is None:
-            return (True, True, False, None)
-        paused, stopped = runner.state()
-        return paused, stopped, runner.pause_pending, runner.error
+            return (True, True, False, None, None)
+        return runner.snapshot()
 
     def _is_running(self) -> bool:
-        paused, stopped, pause_pending, _err = self._runner_snapshot()
+        paused, stopped, pause_pending, _, _ = self._runner_snapshot()
         return (not stopped) and ((not paused) or pause_pending)
 
     def toggle_start_pause(self) -> None:
         if not self._selected_script:
             return
 
-        paused, stopped, pause_pending, _err = self._runner_snapshot()
+        paused, stopped, pause_pending, _, _ = self._runner_snapshot()
         if not stopped and not paused and not pause_pending:
             self.pause_script()
         else:
@@ -1179,13 +1178,13 @@ class App(customtkinter.CTk):
         if self._state_changed.is_set() or snapshot != self._last_snapshot:
             self._state_changed.clear()
             self._last_snapshot = snapshot
-            paused, stopped, _pause_pending, err = snapshot
+            paused, stopped, _pause_pending, err, completed = snapshot
 
             if err and err != self._script_error:
                 self._script_error = err
                 self._runner_started = False
                 self._stopped_display = False
-            elif not stopped and not paused:
+            elif not stopped and (not paused or completed is not None):
                 self._runner_started = True
                 self._stopped_display = False
             elif stopped and self.runner is not None and not err and not self._script_error:
@@ -1210,7 +1209,7 @@ class App(customtkinter.CTk):
 
     def _refresh_ui(self) -> None:
         has_script = self._selected_script is not None
-        paused, stopped, pause_pending, _err = self._runner_snapshot()
+        paused, stopped, pause_pending, _, completed = self._runner_snapshot()
         running = (not stopped) and ((not paused) or pause_pending)
 
         # Title & Edit button
@@ -1254,9 +1253,15 @@ class App(customtkinter.CTk):
             if settings["loop"]:
                 detail = "循環執行中。腳本會在下一個可暫停的位置回應。"
             else:
-                detail = "本輪完成後會自動暫停。"
+                detail = "本輪完成後可再次執行。"
             primary_text, primary_state = "⏸ 暫停", "normal"
             primary_fg, primary_hover = COLORS["amber"], COLORS["amber_hover"]
+            stop_state = "normal"
+        elif not stopped and completed is not None:
+            badge_text, badge_bg, badge_fg = "● 已完成", COLORS["accent_soft"], COLORS["accent_text"]
+            detail = f"已完成第 {completed} 次執行。按「停止」可結束工作程序。"
+            primary_text, primary_state = "▶ 再次執行", "normal"
+            primary_fg, primary_hover = COLORS["accent"], COLORS["accent_hover"]
             stop_state = "normal"
         elif not stopped and paused and self._runner_started:
             badge_text, badge_bg, badge_fg = "● 已暫停", COLORS["amber_soft"], COLORS["amber_text"]

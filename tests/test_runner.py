@@ -177,6 +177,14 @@ class ScriptProcessTests(unittest.TestCase):
         )
         self.addCleanup(self.runner.stop)
 
+    def test_immediate_return_reports_each_completed_round(self):
+        self.prepare("def run(): return")
+        for count in range(1, 11):
+            self.paused.clear()
+            self.runner.start()
+            self.assertTrue(self.paused.wait(5))
+            self.assertEqual(self.runner.snapshot(), (True, False, False, None, count))
+
     def test_load_once_and_resume_with_sibling_import(self):
         (self.directory / "helper.py").write_text("VALUE = 'run'", encoding="utf-8")
         self.prepare(
@@ -269,6 +277,7 @@ class ScriptProcessTests(unittest.TestCase):
         self.runner.pause()
         time.sleep(0.35)
         self.assertFalse(self.runner.pause_pending)
+        self.assertIsNone(self.runner.completed_round)
         self.assertEqual(self.output.read_text(), "a")
         self.runner.start()
         self.wait_for_size(2)

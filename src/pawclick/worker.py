@@ -47,12 +47,16 @@ def script_worker(script_name, scripts_dir, running_event, loop, status_queue, w
         if not callable(run):
             raise TypeError(f"{script_name}.run is not callable")
 
+        completed = 0
         while True:
             runtime.checkpoint()
             started = time.monotonic()
             run()
             if not loop:
                 running_event.clear()
+                completed += 1
+                status_queue.put(("completed", completed))
+                running_event.wait()
             else:
                 # Cap otherwise empty loops at roughly 100 iterations per second.
                 remaining = 0.01 - (time.monotonic() - started)

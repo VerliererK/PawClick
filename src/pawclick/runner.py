@@ -34,6 +34,7 @@ class ScriptRunner:
         self.paused = True
         self.stopped = False
         self.pause_pending = False
+        self.completed_round = None
         self.error = None
         self.loop = loop
         self.on_state_change = on_state_change
@@ -101,10 +102,11 @@ class ScriptRunner:
                 self._fail(traceback.format_exc())
                 return
 
-            if kind == "paused":
+            if kind in ("paused", "completed"):
                 with self._lock:
                     if self.stopped or self._running_event.is_set():
                         continue
+                    self.completed_round = payload if kind == "completed" else None
                     self.paused = True
                     self.pause_pending = False
                     paused, stopped = self.paused, self.stopped
@@ -127,6 +129,10 @@ class ScriptRunner:
         with self._lock:
             return self.paused, self.stopped
 
+    def snapshot(self):
+        with self._lock:
+            return self.paused, self.stopped, self.pause_pending, self.error, self.completed_round
+
     def start(self):
         try:
             with self._lock:
@@ -136,6 +142,7 @@ class ScriptRunner:
                     self._spawn_worker()
                 else:
                     self._running_event.set()
+                self.completed_round = None
                 self.paused = False
                 self.pause_pending = False
         except Exception:
