@@ -22,6 +22,7 @@ class ScriptRunner:
         on_state_change: Optional[Callable[[bool, bool], None]] = None,
         stop_timeout_s: float = 1.0,
         hotkeys: Optional[HotkeyManager] = None,
+        working_dir: Optional[str] = None,
     ):
         if not script_name:
             raise ValueError("script_name is required")
@@ -42,6 +43,7 @@ class ScriptRunner:
         self._cleanup_done = threading.Event()
         self._script_name = script_name
         self._scripts_dir = scripts_dir
+        self._working_dir = working_dir
         self._process = None
         self._listener_thread = None
         self._status_queue = None
@@ -58,7 +60,7 @@ class ScriptRunner:
         self._process = ctx.Process(
             target=script_worker,
             args=(self._script_name, self._scripts_dir, self._running_event,
-                  self.loop, self._status_queue),
+                  self.loop, self._status_queue, self._working_dir),
         )
         self._process.start()
         self._listener_thread = threading.Thread(target=self._listen_status, daemon=True)

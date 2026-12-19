@@ -74,6 +74,21 @@ pip install .[app]
 python app.py
 ```
 
+### Scripts and portable data
+
+Place trusted Python scripts with a callable `run()` in `scripts/`. Load
+registers hotkeys and saves the last loaded script, its keys and Loop setting
+in `pawclick.json`. The first Start creates a worker and runs the module once.
+Pause takes effect between calls to `run()`. Stop terminates the worker, even
+during a blocking call. Loading a script again starts a fresh session.
+
+When running from source, the working directory is the data directory.
+For a packaged application, `scripts/` and `pawclick.json` live beside the EXE.
+The worker resolves relative paths from that same directory. Move the whole
+folder together and use a writable location to keep settings between runs.
+Restoring a selection never starts a script. Only run trusted scripts because
+the worker inherits the application's privileges.
+
 ### Build an executable
 
 1. Install Nuitka:

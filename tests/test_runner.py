@@ -172,7 +172,8 @@ class ScriptProcessTests(unittest.TestCase):
         # A module already imported by the worker must not shadow this script.
         (self.directory / "sys.py").write_text(source, encoding="utf-8")
         self.runner = runner_module.ScriptRunner(
-            None, None, None, "sys", str(self.directory), loop, self.on_state
+            None, None, None, "sys", str(self.directory), loop, self.on_state,
+            working_dir=str(self.directory),
         )
         self.addCleanup(self.runner.stop)
 
@@ -181,7 +182,7 @@ class ScriptProcessTests(unittest.TestCase):
         self.prepare(
             "from pathlib import Path\n"
             "from helper import VALUE\n"
-            "out = Path(__file__).with_name('result.txt')\n"
+            "out = Path('result.txt')\n"
             "def log(value):\n"
             "    with out.open('a') as f: f.write(value)\n"
             "log('load')\n"

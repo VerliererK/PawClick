@@ -9,6 +9,7 @@ import customtkinter
 from PIL import Image
 
 from pawclick.hotkeys import HotkeyManager
+from pawclick.scripts import ScriptLibrary, application_dir
 from .runner import ScriptRunner
 
 logging.basicConfig(
@@ -20,9 +21,6 @@ customtkinter.set_default_color_theme(
     "green"
 )  # Themes: blue (default), dark-blue, green
 customtkinter.set_widget_scaling(2)
-
-SCRIPTS_DIR = os.path.join(os.getcwd(), "scripts")
-os.makedirs(os.path.abspath(SCRIPTS_DIR), exist_ok=True)
 
 
 def get_icon_path():
@@ -153,7 +151,7 @@ class App(customtkinter.CTk):
     def __init__(self):
         self.runner = None
         self.hotkey_manager = HotkeyManager()
-        self.hotkeys = {"start": "F1", "pause": "F2", "stop": "Esc"}
+        self.library = ScriptLibrary(application_dir())
         self.hotkey_options = {
             "function_keys": [
                 "F1",
@@ -183,6 +181,7 @@ class App(customtkinter.CTk):
         self.font = customtkinter.CTkFont(size=16, family="Noto Sans CJK TC")
         self.create_widgets()
         self.protocol("WM_DELETE_WINDOW", self.on_close)
+        self.after(1500, self._refresh_scripts)
 
     def on_close(self):
         try:
@@ -200,24 +199,22 @@ class App(customtkinter.CTk):
                 options.extend(key_group)
         options.append("Custom...")
 
-        latest_hotkey = default_value
-
         def on_hotkey_select(choice):
-            nonlocal latest_hotkey
             if choice == "Custom...":
                 dialog = CustomHotkeyDialog()
                 self.wait_window(dialog)
                 if dialog.result:
-                    latest_hotkey = dialog.result
+                    menu.last_choice = dialog.result
                     menu.set(dialog.result)
                 else:
-                    menu.set(latest_hotkey)
+                    menu.set(menu.last_choice)
             else:
-                latest_hotkey = choice
+                menu.last_choice = choice
 
         menu = customtkinter.CTkOptionMenu(
             parent, width=100, font=self.font, values=options, command=on_hotkey_select
         )
+        menu.last_choice = default_value
         menu.set(default_value)
         return menu
 
@@ -235,15 +232,18 @@ class App(customtkinter.CTk):
         frame = customtkinter.CTkFrame(self, fg_color="transparent")
         frame.pack(expand=True, ipadx=10, pady=10)
 
-        scripts = self.find_scripts()
+        scripts = self.library.names()
+        selected = self.library.preferred(scripts)
+        settings = self.library.settings(selected)
         self.menu_scripts = customtkinter.CTkOptionMenu(
-            frame, width=160, font=self.font, values=scripts
+            frame, width=160, font=self.font, values=scripts,
+            command=self._restore_settings,
         )
         self.menu_scripts.configure(
             button_color=self.menu_scripts.cget("fg_color"),
             button_hover_color=self.menu_scripts.cget("fg_color"),
         )
-        self.menu_scripts.set("Select Script" if not scripts else scripts[0])
+        self.menu_scripts.set(selected or "Select Script")
         self.menu_scripts.pack(side="left")
 
         self.btn_load = Button(
@@ -263,7 +263,7 @@ class App(customtkinter.CTk):
             )
             label.grid(row=row, column=0, padx=10, ipady=10)
 
-            menu = self.create_hotkey_menu(hotkey_frame, self.hotkeys[hotkey])
+            menu = self.create_hotkey_menu(hotkey_frame, settings[hotkey])
             menu.grid(row=row, column=1)
             self.entry_hotkeys[hotkey] = menu
             row += 1
@@ -280,6 +280,8 @@ class App(customtkinter.CTk):
         )
         self.checkbox_loop.grid(row=row, column=1)
         self.entry_hotkeys["loop"] = self.checkbox_loop
+        if settings["loop"]:
+            self.checkbox_loop.select()
 
         # --- Button Frame ---
         btn_frame = customtkinter.CTkFrame(self, fg_color="transparent")
@@ -302,15 +304,27 @@ class App(customtkinter.CTk):
         self.btn_pause.configure(state="disabled")
         self.btn_stop.configure(state="disabled")
 
-    def find_scripts(self):
-        if os.path.exists(SCRIPTS_DIR):
-            scripts = [
-                f[:-3]
-                for f in os.listdir(SCRIPTS_DIR)
-                if f.endswith(".py") and f != "__init__.py"
-            ]
-            return scripts
-        return []
+    def _refresh_scripts(self):
+        if self.runner is None or self.runner.stopped:
+            names = self.library.names()
+            if names != self.menu_scripts.cget("values"):
+                self.menu_scripts.configure(values=names)
+                if self.menu_scripts.get() not in names:
+                    selected = self.library.preferred(names)
+                    self.menu_scripts.set(selected or "Select Script")
+                    self._restore_settings(selected)
+        self.after(1500, self._refresh_scripts)
+
+    def _restore_settings(self, script_name):
+        settings = self.library.settings(script_name)
+        for action in ("start", "pause", "stop"):
+            menu = self.entry_hotkeys[action]
+            menu.last_choice = settings[action]
+            menu.set(settings[action])
+        if settings["loop"]:
+            self.checkbox_loop.select()
+        else:
+            self.checkbox_loop.deselect()
 
     def on_script_state_change(self, paused, stopped):
         # on_state_change may be called from background threads (hotkey callbacks,
@@ -333,8 +347,8 @@ class App(customtkinter.CTk):
         if not script_name or script_name == "Select Script":
             logging.error("No script selected.")
             return
-        script_path = os.path.join(SCRIPTS_DIR, f"{script_name}.py")
-        if not os.path.exists(script_path):
+        script_path = self.library.directory / f"{script_name}.py"
+        if not script_path.is_file():
             logging.error("Script not found: %s", script_path)
             return
 
@@ -343,18 +357,22 @@ class App(customtkinter.CTk):
                 self.runner.stop()
                 self.runner = None
 
+            settings = {key: menu.get() for key, menu in self.entry_hotkeys.items()}
+            settings["loop"] = bool(settings["loop"])
             self.runner = ScriptRunner(
                 hotkeys=self.hotkey_manager,
-                startkey=self.entry_hotkeys["start"].get(),
-                pausekey=self.entry_hotkeys["pause"].get(),
-                stopkey=self.entry_hotkeys["stop"].get(),
+                startkey=settings["start"],
+                pausekey=settings["pause"],
+                stopkey=settings["stop"],
                 script_name=script_name,
-                scripts_dir=os.path.abspath(SCRIPTS_DIR),
-                loop=self.checkbox_loop.get() == 1,
+                scripts_dir=str(self.library.directory),
+                working_dir=str(self.library.directory.parent),
+                loop=settings["loop"],
                 on_state_change=self.on_script_state_change,
             )
 
             self.on_script_state_change(True, False)
+            self.library.remember(script_name, settings)
             logging.info("Loaded %s successfully.", script_name)
         except Exception as e:
             logging.error(f"Error executing script {script_name}: {e}")

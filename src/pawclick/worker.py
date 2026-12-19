@@ -2,6 +2,7 @@
 
 import importlib
 import importlib.util
+import os
 from pathlib import Path
 import sys
 import traceback
@@ -28,8 +29,10 @@ def _load_script(script_name, scripts_dir):
     return module
 
 
-def script_worker(script_name, scripts_dir, running_event, loop, status_queue):
+def script_worker(script_name, scripts_dir, running_event, loop, status_queue, working_dir=None):
     try:
+        if working_dir:
+            os.chdir(working_dir)
         module = _load_script(script_name, scripts_dir)
         run = getattr(module, "run", None)
         if not callable(run):
