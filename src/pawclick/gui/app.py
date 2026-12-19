@@ -8,6 +8,7 @@ from importlib import resources
 import customtkinter
 from PIL import Image
 
+from pawclick.hotkeys import HotkeyManager
 from .runner import ScriptRunner
 
 logging.basicConfig(
@@ -151,6 +152,7 @@ class CustomHotkeyDialog(customtkinter.CTkToplevel):
 class App(customtkinter.CTk):
     def __init__(self):
         self.runner = None
+        self.hotkey_manager = HotkeyManager()
         self.hotkeys = {"start": "F1", "pause": "F2", "stop": "Esc"}
         self.hotkey_options = {
             "function_keys": [
@@ -188,6 +190,7 @@ class App(customtkinter.CTk):
                 self.runner.stop()
                 self.runner = None
         finally:
+            self.hotkey_manager.close()
             self.destroy()
 
     def create_hotkey_menu(self, parent, default_value):
@@ -341,6 +344,7 @@ class App(customtkinter.CTk):
                 self.runner = None
 
             self.runner = ScriptRunner(
+                hotkeys=self.hotkey_manager,
                 startkey=self.entry_hotkeys["start"].get(),
                 pausekey=self.entry_hotkeys["pause"].get(),
                 stopkey=self.entry_hotkeys["stop"].get(),

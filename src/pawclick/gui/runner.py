@@ -4,6 +4,7 @@ import queue
 import threading
 from typing import Callable, Optional
 
+from pawclick.hotkeys import HotkeyManager
 from pawclick.worker import script_worker
 
 logger = logging.getLogger(__name__)
@@ -20,6 +21,7 @@ class ScriptRunner:
         loop: bool = False,
         on_state_change: Optional[Callable[[bool, bool], None]] = None,
         stop_timeout_s: float = 1.0,
+        hotkeys: Optional[HotkeyManager] = None,
     ):
         if not script_name:
             raise ValueError("script_name is required")
@@ -32,8 +34,8 @@ class ScriptRunner:
         self.on_state_change = on_state_change
         self.stop_timeout_s = stop_timeout_s
 
-        self._keyboard_hotkey_handles = []
-        self._mouse_hook_callbacks = []
+        self._owns_hotkeys = hotkeys is None
+        self._hotkeys = hotkeys if hotkeys is not None else HotkeyManager()
         # Signals _listen_status to exit its loop during stop().
         self._listener_exit = threading.Event()
 
@@ -45,77 +47,8 @@ class ScriptRunner:
         self._status_queue = None
         self._running_event = None
 
-        try:
-            if startkey:
-                self._hook_hotkey(startkey, self.start)
-            if pausekey:
-                self._hook_hotkey(pausekey, self.pause)
-            if stopkey:
-                # Keep the keyboard-library callback thread responsive while
-                # stop() reaps the process and closes IPC resources.
-                self._hook_hotkey(
-                    stopkey,
-                    lambda: threading.Thread(target=self.stop, daemon=True).start(),
-                )
-        except Exception:
-            self.stop()
-            raise
-
+        self._hotkeys.bind(self, startkey, pausekey, stopkey)
         logger.info("ScriptRunner prepared (script=%s, loop=%s)", script_name, loop)
-
-    # ------------------------------------------------------------------
-    # Hook helpers
-    # ------------------------------------------------------------------
-
-    def _mouse_hook(self, button: str, callback: Callable[[], None]):
-        import mouse
-
-        def _on_mouse_event(event):
-            try:
-                if (
-                    isinstance(event, mouse.ButtonEvent)
-                    and event.event_type == "up"
-                    and event.button == button
-                ):
-                    callback()
-            except Exception:
-                logger.exception("Mouse hook callback failed")
-
-        mouse.hook(_on_mouse_event)
-        self._mouse_hook_callbacks.append(_on_mouse_event)
-
-    def _hook_hotkey(self, key: str, callback: Callable[[], None]):
-        normalized = key.strip().lower()
-        if normalized.startswith("mouse."):
-            self._mouse_hook(normalized.replace("mouse.", ""), callback)
-            return
-        import keyboard
-
-        handle = keyboard.add_hotkey(normalized, callback)
-        self._keyboard_hotkey_handles.append(handle)
-
-    def _unhook_all(self):
-        for handle in self._keyboard_hotkey_handles:
-            try:
-                import keyboard
-
-                keyboard.remove_hotkey(handle)
-            except Exception:
-                logger.exception("Failed to remove keyboard hotkey")
-        self._keyboard_hotkey_handles.clear()
-
-        for cb in self._mouse_hook_callbacks:
-            try:
-                import mouse
-
-                mouse.unhook(cb)
-            except Exception:
-                logger.exception("Failed to unhook mouse callback")
-        self._mouse_hook_callbacks.clear()
-
-    # ------------------------------------------------------------------
-    # Internal helpers
-    # ------------------------------------------------------------------
 
     def _spawn_worker(self):
         # Called once under _lock. Avoid forking Tk or hook threads on POSIX.
@@ -225,7 +158,10 @@ class ScriptRunner:
             listener = self._listener_thread
             if listener is not None and current_thread is not listener and listener.ident is not None:
                 listener.join(timeout=max(0.1, self.stop_timeout_s))
-            self._unhook_all()
+            if self._owns_hotkeys:
+                self._hotkeys.close()
+            else:
+                self._hotkeys.detach(self)
         finally:
             self._close_resources()
             self._cleanup_done.set()
