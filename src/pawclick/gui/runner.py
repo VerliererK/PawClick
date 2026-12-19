@@ -8,9 +8,6 @@ import time
 import traceback
 from typing import Callable, Optional
 
-import keyboard
-import mouse
-
 logger = logging.getLogger(__name__)
 
 
@@ -127,6 +124,8 @@ class ScriptRunner:
     # ------------------------------------------------------------------
 
     def _mouse_hook(self, button: str, callback: Callable[[], None]):
+        import mouse
+
         def _on_mouse_event(event):
             try:
                 if (
@@ -146,12 +145,16 @@ class ScriptRunner:
         if normalized.startswith("mouse."):
             self._mouse_hook(normalized.replace("mouse.", ""), callback)
             return
+        import keyboard
+
         handle = keyboard.add_hotkey(normalized, callback)
         self._keyboard_hotkey_handles.append(handle)
 
     def _unhook_all(self):
         for handle in self._keyboard_hotkey_handles:
             try:
+                import keyboard
+
                 keyboard.remove_hotkey(handle)
             except Exception:
                 logger.exception("Failed to remove keyboard hotkey")
@@ -159,6 +162,8 @@ class ScriptRunner:
 
         for cb in self._mouse_hook_callbacks:
             try:
+                import mouse
+
                 mouse.unhook(cb)
             except Exception:
                 logger.exception("Failed to unhook mouse callback")

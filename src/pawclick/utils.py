@@ -1,9 +1,9 @@
-import keyboard
-import mouse
-import numpy as np
-import pygetwindow as gw
-from PIL import Image
-from mss import mss
+"""Public helpers. Load desktop and image libraries only on first use."""
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import numpy as np
 
 
 def pixel(x, y) -> tuple:
@@ -12,13 +12,15 @@ def pixel(x, y) -> tuple:
     Returns:
         tuple: RGB color (r, g, b)
     """
+    from mss import mss
+
     with mss() as sct:
         im = sct.grab({'top': y, 'left': x, 'width': 1, 'height': 1})
         bgra = im.pixel(0, 0)
         return (bgra[2], bgra[1], bgra[0])
 
 
-def screenshot(region=None, monitor=1, with_cursor=False) -> np.ndarray:
+def screenshot(region=None, monitor=1, with_cursor=False) -> "np.ndarray":
     """
     Capture screen using mss library
     Args:
@@ -27,6 +29,9 @@ def screenshot(region=None, monitor=1, with_cursor=False) -> np.ndarray:
     Returns:
         numpy array: Screenshot image in RGB format
     """
+    import numpy as np
+    from mss import mss
+
     with mss(with_cursor=with_cursor) as sct:
         if region is None:
             mon = sct.monitors[monitor]
@@ -37,12 +42,15 @@ def screenshot(region=None, monitor=1, with_cursor=False) -> np.ndarray:
     return np.flip(img[:, :, :3], 2)
 
 
-def load_img(img_file) -> np.ndarray:
+def load_img(img_file) -> "np.ndarray":
+    import numpy as np
+    from PIL import Image
+
     img = Image.open(img_file).convert('RGB')
     return np.asarray(img)
 
 
-def find_img(large_image: np.ndarray, small_image: np.ndarray, threshold=0, find_all=False) -> list:
+def find_img(large_image: "np.ndarray", small_image: "np.ndarray", threshold=0, find_all=False) -> list:
     """
     Find small image in a larger image using numpy
     Args:
@@ -53,6 +61,8 @@ def find_img(large_image: np.ndarray, small_image: np.ndarray, threshold=0, find
     Returns:
         list: List of coordinates where template is found
     """
+    import numpy as np
+
     small_height, small_width = small_image.shape[:2]
     large_height, large_width = large_image.shape[:2]
     if small_height > large_height or small_width > large_width:
@@ -109,7 +119,7 @@ def find_img(large_image: np.ndarray, small_image: np.ndarray, threshold=0, find
     return locations
 
 
-def find_img_on_screen(image: np.ndarray, region: tuple = None, threshold=0, find_all: bool = False) -> list:
+def find_img_on_screen(image: "np.ndarray", region: tuple = None, threshold=0, find_all: bool = False) -> list:
     """
     Find image on screen
     Args:
@@ -128,7 +138,7 @@ def find_img_on_screen(image: np.ndarray, region: tuple = None, threshold=0, fin
     return pos
 
 
-def find_img_on_window(image: np.ndarray, threshold=0, find_all: bool = False) -> list:
+def find_img_on_window(image: "np.ndarray", threshold=0, find_all: bool = False) -> list:
     """
     Find image on active window
     Args:
@@ -138,24 +148,38 @@ def find_img_on_window(image: np.ndarray, threshold=0, find_all: bool = False) -
     Returns:
         list: List of coordinates where template is found
     """
+    import pygetwindow as gw
+
     active_window = gw.getActiveWindow()
     region = (active_window.left, active_window.top, active_window.width, active_window.height) if active_window else None
     return find_img_on_screen(image, region=region, threshold=threshold, find_all=find_all)
 
 
 def keypress(key: str):
+    import keyboard
+
     keyboard.press_and_release(key)
 
+
 def write(text: str):
+    import keyboard
+
     keyboard.write(text)
 
+
 def click(button: str = 'left'):
+    import mouse
+
     mouse.click(button)
 
 
 def move(x: int, y: int, absolute=True):
+    import mouse
+
     mouse.move(x, y, absolute=absolute)
 
 
 def position():
+    import mouse
+
     return mouse.get_position()

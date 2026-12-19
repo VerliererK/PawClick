@@ -6,7 +6,6 @@ import sys
 from importlib import resources
 
 import customtkinter
-import keyboard
 from PIL import Image
 
 from .runner import ScriptRunner
@@ -112,6 +111,8 @@ class CustomHotkeyDialog(customtkinter.CTkToplevel):
         )
         self.cancel_button.pack(side="left", padx=10)
 
+        import keyboard
+
         self._keyboard_hook = keyboard.hook(self.on_key_press)
 
         # Center the dialog
@@ -136,6 +137,8 @@ class CustomHotkeyDialog(customtkinter.CTkToplevel):
         self.destroy()
 
     def destroy(self):
+        import keyboard
+
         try:
             keyboard.unhook(self._keyboard_hook)
         except Exception:
