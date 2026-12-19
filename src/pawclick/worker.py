@@ -1,0 +1,47 @@
+"""Script execution in a dedicated child process, independent of Tk and hooks."""
+
+import importlib
+import importlib.util
+from pathlib import Path
+import sys
+import traceback
+
+
+def _load_script(script_name, scripts_dir):
+    if not scripts_dir:
+        # Preserve the API for callers that supply an importable module name.
+        return importlib.import_module(script_name)
+
+    directory = Path(scripts_dir).resolve()
+    path = directory / (script_name + ".py")
+    if path.parent != directory:
+        raise ValueError("Expected a script name, not a path")
+
+    # Only the worker needs access to sibling modules. Load the selected file
+    # directly even when its name collides with a module already in sys.modules.
+    sys.path.insert(0, str(directory))
+    spec = importlib.util.spec_from_file_location("_pawclick_script", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    # Read current source even for same-size edits within a .pyc timestamp tick.
+    exec(compile(path.read_bytes(), str(path), "exec"), module.__dict__)
+    return module
+
+
+def script_worker(script_name, scripts_dir, running_event, loop, status_queue):
+    try:
+        module = _load_script(script_name, scripts_dir)
+        run = getattr(module, "run", None)
+        if not callable(run):
+            raise TypeError(f"{script_name}.run is not callable")
+
+        # Pause takes effect between calls. The parent terminates this process
+        # on Stop, including when arbitrary script code blocks inside run().
+        while True:
+            running_event.wait()
+            run()
+            if not loop:
+                running_event.clear()
+                status_queue.put(("paused", None))
+    except Exception:
+        status_queue.put(("error", traceback.format_exc()))

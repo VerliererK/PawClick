@@ -22,7 +22,6 @@ customtkinter.set_widget_scaling(2)
 
 SCRIPTS_DIR = os.path.join(os.getcwd(), "scripts")
 os.makedirs(os.path.abspath(SCRIPTS_DIR), exist_ok=True)
-sys.path.append(SCRIPTS_DIR)
 
 
 def get_icon_path():

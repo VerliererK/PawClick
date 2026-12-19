@@ -1,10 +1,8 @@
-import importlib.util
-import multiprocessing
 import queue
 import sys
 import threading
 import time
-import types
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -13,15 +11,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-# ScriptRunner's lifecycle does not need real global input hooks. Stubbing these
-# modules keeps the tests runnable on machines without keyboard/mouse drivers.
-sys.modules.setdefault("keyboard", types.ModuleType("keyboard"))
-sys.modules.setdefault("mouse", types.ModuleType("mouse"))
-runner_path = ROOT / "src" / "pawclick" / "gui" / "runner.py"
-runner_spec = importlib.util.spec_from_file_location("runner_under_test", runner_path)
-runner_module = importlib.util.module_from_spec(runner_spec)
-runner_spec.loader.exec_module(runner_module)
-real_get_context = multiprocessing.get_context
+from pawclick.gui import runner as runner_module
 
 
 class FakeQueue:
@@ -93,7 +83,7 @@ class ScriptRunnerLifecycleTests(unittest.TestCase):
         self.get_context = mock.patch.object(
             runner_module.mp, "get_context", return_value=self.context
         )
-        self.get_context.start()
+        self.context_factory = self.get_context.start()
 
     def tearDown(self):
         self.get_context.stop()
@@ -107,8 +97,17 @@ class ScriptRunnerLifecycleTests(unittest.TestCase):
             stop_timeout_s=0.25,
         )
 
+    def test_load_pause_stop_without_start_does_not_create_worker(self):
+        runner = self.make_runner()
+        runner.pause()
+        runner.stop()
+        self.context_factory.assert_not_called()
+        self.assertTrue(runner.stopped)
+        self.assertTrue(runner._cleanup_done.is_set())
+
     def test_stop_terminates_before_joining(self):
         runner = self.make_runner()
+        runner.start()
 
         started_at = time.perf_counter()
         runner.stop()
@@ -122,6 +121,7 @@ class ScriptRunnerLifecycleTests(unittest.TestCase):
 
     def test_stop_releases_parent_resources(self):
         runner = self.make_runner()
+        runner.start()
         listener = runner._listener_thread
 
         runner.stop()
@@ -135,11 +135,11 @@ class ScriptRunnerLifecycleTests(unittest.TestCase):
         self.assertIsNone(runner._status_queue)
         self.assertIsNone(runner._process)
         self.assertIsNone(runner._running_event)
-        self.assertIsNone(runner._stop_event)
         self.assertEqual(self.context.process.events.count("terminate"), 1)
 
     def test_concurrent_stop_calls_cleanup_once(self):
         runner = self.make_runner()
+        runner.start()
         self.context.process.join_delay = 0.05
         stop_threads = [threading.Thread(target=runner.stop) for _ in range(2)]
 
@@ -153,45 +153,74 @@ class ScriptRunnerLifecycleTests(unittest.TestCase):
         self.assertEqual(self.context.process.events.count("close"), 1)
 
 
-class RealProcessStopTests(unittest.TestCase):
-    def test_stop_interrupts_a_running_sleep(self):
-        context = real_get_context("spawn")
-        runner = runner_module.ScriptRunner.__new__(runner_module.ScriptRunner)
-        runner._lock = threading.Lock()
-        runner.paused = False
-        runner.stopped = False
-        runner.on_state_change = None
-        runner.stop_timeout_s = 2.0
-        runner._keyboard_hotkey_handles = []
-        runner._mouse_hook_callbacks = []
-        runner._listener_exit = threading.Event()
-        runner._cleanup_done = threading.Event()
-        runner._running_event = context.Event()
-        runner._stop_event = context.Event()
-        runner._status_queue = context.Queue()
-        process = context.Process(target=time.sleep, args=(30,))
-        runner._process = process
-        runner._listener_thread = threading.Thread(
-            target=runner._listener_exit.wait, daemon=True
+class ScriptProcessTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.directory = Path(tmp.name)
+        self.output = self.directory / "result.txt"
+        self.paused = threading.Event()
+        self.stopped = threading.Event()
+
+    def on_state(self, paused, stopped):
+        if stopped:
+            self.stopped.set()
+        elif paused:
+            self.paused.set()
+
+    def prepare(self, source, loop=False):
+        # A module already imported by the worker must not shadow this script.
+        (self.directory / "sys.py").write_text(source, encoding="utf-8")
+        self.runner = runner_module.ScriptRunner(
+            None, None, None, "sys", str(self.directory), loop, self.on_state
         )
+        self.addCleanup(self.runner.stop)
 
-        process.start()
-        runner._listener_thread.start()
-        try:
-            started_at = time.perf_counter()
-            runner.stop()
-            elapsed = time.perf_counter() - started_at
+    def test_load_once_and_resume_with_sibling_import(self):
+        (self.directory / "helper.py").write_text("VALUE = 'run'", encoding="utf-8")
+        self.prepare(
+            "from pathlib import Path\n"
+            "from helper import VALUE\n"
+            "out = Path(__file__).with_name('result.txt')\n"
+            "def log(value):\n"
+            "    with out.open('a') as f: f.write(value)\n"
+            "log('load')\n"
+            "def run(): log(VALUE)\n"
+        )
+        self.assertIsNone(self.runner._process)
+        self.assertFalse(self.output.exists())
+        for count in (1, 2):
+            self.paused.clear()
+            self.runner.start()
+            self.assertTrue(self.paused.wait(5))
+            self.assertEqual(self.output.read_text(), "load" + "run" * count)
 
-            self.assertLess(elapsed, 1.0)
-            self.assertIsNone(runner._process)
-            self.assertFalse(runner._listener_thread.is_alive())
-        finally:
-            try:
-                if process.is_alive():
-                    process.terminate()
-                    process.join(timeout=1.0)
-            except ValueError:
-                pass
+    def test_invalid_script_stops_and_cleans_up(self):
+        self.prepare("run = None")
+        with self.assertLogs(runner_module.logger, level="ERROR") as logs:
+            self.runner.start()
+            self.assertTrue(self.stopped.wait(5))
+        self.assertIn("not callable", logs.output[0])
+        self.assertIsNone(self.runner._process)
+
+    def test_stop_interrupts_a_running_sleep(self):
+        self.prepare(
+            "import time\n"
+            "from pathlib import Path\n"
+            "def run():\n"
+            "    Path(__file__).with_name('result.txt').touch()\n"
+            "    time.sleep(30)\n"
+        )
+        self.runner.start()
+        deadline = time.monotonic() + 5
+        while not self.output.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertTrue(self.output.exists())
+        started_at = time.perf_counter()
+        self.runner.stop()
+        self.assertLess(time.perf_counter() - started_at, 1.0)
+        self.assertIsNone(self.runner._process)
+        self.assertFalse(self.runner._listener_thread.is_alive())
 
 
 if __name__ == "__main__":

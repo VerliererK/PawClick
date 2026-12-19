@@ -1,53 +1,12 @@
-import importlib
 import logging
 import multiprocessing as mp
 import queue
-import sys
 import threading
-import time
-import traceback
 from typing import Callable, Optional
 
+from pawclick.worker import script_worker
+
 logger = logging.getLogger(__name__)
-
-
-def _script_worker(
-    script_name: str,
-    scripts_dir: str,
-    running_event: "mp.synchronize.Event",
-    stop_event: "mp.synchronize.Event",
-    loop: bool,
-    status_queue: "mp.Queue",
-):
-    if scripts_dir and scripts_dir not in sys.path:
-        sys.path.insert(0, scripts_dir)
-
-    try:
-        module = importlib.import_module(script_name)
-        module = importlib.reload(module)
-        run = getattr(module, "run", None)
-        if not callable(run):
-            raise TypeError(f"{script_name}.run is not callable")
-    except Exception:
-        status_queue.put(("error", traceback.format_exc()))
-        return
-
-    while not stop_event.is_set():
-        if not running_event.is_set():
-            running_event.wait(timeout=0.1)
-            continue
-
-        try:
-            run()
-        except Exception:
-            status_queue.put(("error", traceback.format_exc()))
-            return
-
-        if not loop:
-            running_event.clear()
-            status_queue.put(("paused", None))
-
-    status_queue.put(("stopped", None))
 
 
 class ScriptRunner:
@@ -78,30 +37,15 @@ class ScriptRunner:
         # Signals _listen_status to exit its loop during stop().
         self._listener_exit = threading.Event()
 
-        ctx = mp.get_context()
-        self._running_event = ctx.Event()
-        self._stop_event = ctx.Event()
-        self._status_queue = ctx.Queue()
         self._cleanup_done = threading.Event()
-        self._process = ctx.Process(
-            target=_script_worker,
-            args=(
-                script_name,
-                scripts_dir,
-                self._running_event,
-                self._stop_event,
-                loop,
-                self._status_queue,
-            ),
-        )
-        self._listener_thread = threading.Thread(
-            target=self._listen_status, daemon=True
-        )
+        self._script_name = script_name
+        self._scripts_dir = scripts_dir
+        self._process = None
+        self._listener_thread = None
+        self._status_queue = None
+        self._running_event = None
 
         try:
-            self._process.start()
-            self._listener_thread.start()
-
             if startkey:
                 self._hook_hotkey(startkey, self.start)
             if pausekey:
@@ -117,7 +61,7 @@ class ScriptRunner:
             self.stop()
             raise
 
-        logger.info("ScriptRunner started (script=%s, loop=%s)", script_name, loop)
+        logger.info("ScriptRunner prepared (script=%s, loop=%s)", script_name, loop)
 
     # ------------------------------------------------------------------
     # Hook helpers
@@ -173,6 +117,20 @@ class ScriptRunner:
     # Internal helpers
     # ------------------------------------------------------------------
 
+    def _spawn_worker(self):
+        # Called once under _lock. Avoid forking Tk or hook threads on POSIX.
+        ctx = mp.get_context("spawn")
+        self._running_event = ctx.Event()
+        self._status_queue = ctx.Queue()
+        self._process = ctx.Process(
+            target=script_worker,
+            args=(self._script_name, self._scripts_dir, self._running_event,
+                  self.loop, self._status_queue),
+        )
+        self._process.start()
+        self._listener_thread = threading.Thread(target=self._listen_status, daemon=True)
+        self._listener_thread.start()
+
     def _notify(self, paused: bool, stopped: bool):
         """Invoke on_state_change with a consistent snapshot of state.
 
@@ -204,7 +162,7 @@ class ScriptRunner:
 
             if kind == "paused":
                 with self._lock:
-                    if self.stopped:
+                    if self.stopped or self._running_event.is_set():
                         continue
                     self.paused = True
                     paused, stopped = self.paused, self.stopped
@@ -212,30 +170,32 @@ class ScriptRunner:
             elif kind == "error":
                 logger.error("Error in script process:\n%s", payload)
                 self.stop()
-            elif kind == "stopped":
-                self.stop()
 
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
 
     def start(self):
-        with self._lock:
-            if self.stopped:
-                return
-            self.paused = False
-            self._running_event.set()
-            paused, stopped = self.paused, self.stopped
-        self._notify(paused, stopped)
+        try:
+            with self._lock:
+                if self.stopped or not self.paused:
+                    return
+                if self._process is None:
+                    self._spawn_worker()
+                self.paused = False
+                self._running_event.set()
+        except Exception:
+            self.stop()
+            raise
+        self._notify(False, False)
 
     def pause(self):
         with self._lock:
-            if self.stopped:
+            if self.stopped or self.paused:
                 return
             self.paused = True
             self._running_event.clear()
-            paused, stopped = self.paused, self.stopped
-        self._notify(paused, stopped)
+        self._notify(True, False)
 
     def stop(self):
         current_thread = threading.current_thread()
@@ -245,8 +205,6 @@ class ScriptRunner:
                 already_stopped = True
             else:
                 already_stopped = False
-                self._stop_event.set()
-                self._running_event.set()  # unblock the worker's wait() call
                 self.paused = True
                 self.stopped = True
                 paused, stopped = self.paused, self.stopped
@@ -261,86 +219,59 @@ class ScriptRunner:
         # Signal the listener loop to exit before closing its Queue.
         self._listener_exit.set()
 
-        process = self._process
-        # Terminate before waiting. A user script may be blocked in an
-        # arbitrary sleep or external call, so waiting for cooperative exit
-        # would make STOP depend on the script's implementation.
         try:
-            try:
-                if process.is_alive():
-                    process.terminate()
-            except Exception:
-                logger.exception("Failed to terminate script process")
-
-            try:
-                process.join(timeout=max(0.0, self.stop_timeout_s))
-            except Exception:
-                logger.exception("Failed while waiting for script process to exit")
-
-            try:
-                process_alive = process.is_alive()
-            except Exception:
-                process_alive = False
-            if process_alive:
-                logger.warning("Script process did not exit after terminate; killing")
-                try:
-                    kill = getattr(process, "kill", process.terminate)
-                    kill()
-                except Exception:
-                    logger.exception("Failed to kill script process")
-                try:
-                    process.join(timeout=1.0)
-                except Exception:
-                    logger.exception("Failed while waiting after terminate")
-
+            if self._process is not None:
+                self._terminate_worker()
             listener = self._listener_thread
-            if current_thread is not listener and listener.ident is not None:
-                try:
-                    listener.join(timeout=max(0.1, self.stop_timeout_s))
-                except Exception:
-                    logger.exception("Failed while waiting for status listener")
-
+            if listener is not None and current_thread is not listener and listener.ident is not None:
+                listener.join(timeout=max(0.1, self.stop_timeout_s))
             self._unhook_all()
         finally:
-            queue_obj = self._status_queue
+            self._close_resources()
+            self._cleanup_done.set()
+
+        self._notify(paused, stopped)
+
+    def _terminate_worker(self):
+        process = self._process
+        try:
+            if process.is_alive():
+                process.terminate()
+        except Exception:
+            logger.exception("Failed to terminate script process")
+        try:
+            process.join(timeout=max(0.0, self.stop_timeout_s))
+            if process.is_alive():
+                logger.warning("Script process did not exit after terminate; killing")
+                kill = getattr(process, "kill", process.terminate)
+                kill()
+                process.join(timeout=1.0)
+        except Exception:
+            logger.exception("Failed to reap script process")
+
+    def _close_resources(self):
+        if self._status_queue is not None:
             try:
-                if queue_obj is not None:
-                    queue_obj.close()
+                self._status_queue.close()
+                self._status_queue.join_thread()
             except Exception:
                 logger.exception("Failed to close status queue")
-            try:
-                if queue_obj is not None:
-                    queue_obj.join_thread()
-            except Exception:
-                logger.exception("Failed while waiting for status queue feeder")
             self._status_queue = None
-
+        if self._process is not None:
             try:
-                process.close()
+                self._process.close()
             except AttributeError:
                 self._process = None
             except ValueError:
                 logger.error("Script process is still alive; process handle retained")
             except Exception:
                 logger.exception("Failed to close script process handle")
-                self._process = None
             else:
                 self._process = None
-            self._running_event = None
-            self._stop_event = None
-            self._cleanup_done.set()
-
-        self._notify(paused, stopped)
+        self._running_event = None
 
     def wait(self):
         try:
-            while not self.stopped:
-                time.sleep(0.01)
+            self._cleanup_done.wait()
         except KeyboardInterrupt:
             self.stop()
-        try:
-            process = self._process
-            if process is not None:
-                process.join(timeout=0.5)
-        except Exception:
-            pass
