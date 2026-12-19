@@ -13,6 +13,13 @@
 - 保持實作簡單，測試聚焦關鍵行為，不必為向後相容增加額外設計。
 - 每完成一個階段，執行相關檢查並獨立 commit。
 
+## Commit message
+
+- 每次提交前執行 `git log -10 --oneline`，比對近期用詞與 scope，確認標題符合 Conventional Commits。
+- 標題使用 `type(scope): description`。跨模組或無明確 scope 時可用 `type: description`，不可省略 type。
+- type 使用小寫，例如 `fix`、`feat`、`docs`、`ci`、`refactor`、`perf`、`test`。description 使用英文，以小寫原形動詞開頭，句尾不加句點。
+- 範例為 `fix(ui): distinguish completed runs from manual pauses` 和 `docs: document commit message conventions`。
+
 ## Python
 
 - 專案開發使用 uv 管理專案內的 `.venv`，不直接使用全域 Python interpreter。
