@@ -1,6 +1,7 @@
 """Cooperative controls shared by the script thread and PawClick helpers."""
 
 import time
+from math import isfinite
 
 _running = None
 _status = None
@@ -26,8 +27,8 @@ def checkpoint():
 
 def sleep(seconds):
     """Sleep for active script time, excluding time spent paused."""
-    if seconds < 0:
-        raise ValueError("Sleep duration cannot be negative")
+    if not isfinite(seconds) or seconds < 0:
+        raise ValueError("Sleep duration must be finite and non-negative")
     if _running is None:
         time.sleep(seconds)
         return

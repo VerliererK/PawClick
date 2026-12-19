@@ -13,7 +13,6 @@ from . import runtime
 
 def _load_script(script_name, scripts_dir):
     if not scripts_dir:
-        # Preserve the API for callers that supply an importable module name.
         return importlib.import_module(script_name)
 
     directory = Path(scripts_dir).resolve()
@@ -34,6 +33,11 @@ def _load_script(script_name, scripts_dir):
 
 def script_worker(script_name, scripts_dir, running_event, loop, status_queue, working_dir, held_input):
     try:
+        if sys.platform == "win32":
+            # Use physical coordinates before the first pointer or window call.
+            import ctypes
+
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
         if working_dir:
             os.chdir(working_dir)
         runtime.attach(running_event, status_queue, held_input)
