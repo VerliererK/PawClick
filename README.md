@@ -24,7 +24,7 @@ Here are some basic examples:
 ```python
 from pawclick import screenshot
 
-# Capture full screen
+# Capture the default monitor
 img = screenshot()
 
 # Capture specific region (x, y, width, height)
@@ -34,15 +34,19 @@ img = screenshot((100, 100, 500, 500))
 ### Image Recognition
 
 ```python
-from pawclick import load_img, find_img_inwindow
+from pawclick import load_img, find_img_on_window
 
 # Load template image
 template = load_img("template.png")
 
 # Find image in current window
-positions = find_img_inwindow(template)
+positions = find_img_on_window(template)
 # Returns a list of found coordinates
 ```
+
+`find_img_on_window` returns an empty list if there is no active window
+or it is minimized. Coordinates are relative to the desktop. Both
+`pixel(x, y)` and `screenshot()` return RGB colors.
 
 ## Dependencies
 

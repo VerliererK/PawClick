@@ -2,52 +2,10 @@
 
 from typing import TYPE_CHECKING
 
+from .capture import load_img, pixel, screenshot
+
 if TYPE_CHECKING:
     import numpy as np
-
-
-def pixel(x, y) -> tuple:
-    """
-    Get pixel color at specified coordinates
-    Returns:
-        tuple: RGB color (r, g, b)
-    """
-    from mss import mss
-
-    with mss() as sct:
-        im = sct.grab({'top': y, 'left': x, 'width': 1, 'height': 1})
-        bgra = im.pixel(0, 0)
-        return (bgra[2], bgra[1], bgra[0])
-
-
-def screenshot(region=None, monitor=1, with_cursor=False) -> "np.ndarray":
-    """
-    Capture screen using mss library
-    Args:
-        region (tuple, optional): Screenshot region (x, y, width, height)
-        monitor (int, optional): Monitor index (0=all, 1=primary, 2+=others)
-    Returns:
-        numpy array: Screenshot image in RGB format
-    """
-    import numpy as np
-    from mss import mss
-
-    with mss(with_cursor=with_cursor) as sct:
-        if region is None:
-            mon = sct.monitors[monitor]
-        else:
-            mon = {'top': region[1], 'left': region[0], 'width': region[2], 'height': region[3]}
-        im = sct.grab(mon)
-    img = np.asarray(im, dtype=np.uint8)
-    return np.flip(img[:, :, :3], 2)
-
-
-def load_img(img_file) -> "np.ndarray":
-    import numpy as np
-    from PIL import Image
-
-    img = Image.open(img_file).convert('RGB')
-    return np.asarray(img)
 
 
 def find_img(large_image: "np.ndarray", small_image: "np.ndarray", threshold=0, find_all=False) -> list:
@@ -151,7 +109,11 @@ def find_img_on_window(image: "np.ndarray", threshold=0, find_all: bool = False)
     import pygetwindow as gw
 
     active_window = gw.getActiveWindow()
-    region = (active_window.left, active_window.top, active_window.width, active_window.height) if active_window else None
+    if not active_window or active_window.isMinimized:
+        return []
+    region = (active_window.left, active_window.top, active_window.width, active_window.height)
+    if region[2] <= 0 or region[3] <= 0:
+        return []
     return find_img_on_screen(image, region=region, threshold=threshold, find_all=find_all)
 
 
