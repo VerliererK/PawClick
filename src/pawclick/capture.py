@@ -1,4 +1,4 @@
-"""RGB screen capture with one reusable MSS session per cursor mode."""
+"""RGB desktop capture via MSS and Windows client capture via Pillow."""
 
 import atexit
 from functools import cache
@@ -22,11 +22,25 @@ def pixel(x, y):
     return shot.pixel(0, 0)
 
 
-def screenshot(region=None, monitor=1, with_cursor=False):
-    """Capture (x, y, width, height) or a monitor as an RGB uint8 array."""
+def screenshot(region=None, monitor=1, with_cursor=False, *, hwnd=None):
+    """Return RGB uint8 pixels. With hwnd, region is client-relative."""
     import numpy as np
 
     checkpoint()
+    if hwnd is not None:
+        from .window import grab_client
+
+        if with_cursor or monitor != 1:
+            raise ValueError("Cursor capture and monitor selection require desktop capture")
+        frame, _ = grab_client(hwnd)
+        if region is not None:
+            x, y, width, height = region
+            if (min(x, y) < 0 or min(width, height) <= 0
+                    or x + width > frame.width or y + height > frame.height):
+                raise ValueError("Region must be inside the window client area")
+            frame = frame.crop((x, y, x + width, y + height))
+        return np.asarray(frame)
+
     session = _capture(bool(with_cursor))
     if region is None:
         bounds = session.monitors[monitor]

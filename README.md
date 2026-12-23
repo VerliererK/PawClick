@@ -62,6 +62,25 @@ def run():
 
 時間單位為秒。`wait_*` 預設持續等待，每 0.1 秒檢查一次。設定 `timeout=0` 僅檢查一次。建立在第三方套件上的腳本需要在同一個 Python 環境中提供相關依賴。
 
+### 指定 Windows 視窗
+
+傳入 `hwnd` 時，PawClick 透過 Pillow 擷取視窗的客戶區，不會主動切換焦點。省略 `hwnd` 時沿用 MSS 桌面擷取與前景視窗搜尋。
+
+```python
+import ctypes
+from pawclick import screenshot, find_img_on_window
+
+hwnd = ctypes.windll.user32.FindWindowW(None, "目標視窗標題")
+if hwnd:
+    frame = screenshot(hwnd=hwnd)
+    corner = screenshot((0, 0, 100, 50), hwnd=hwnd)
+    hits = find_img_on_window("confirm.png", hwnd=hwnd)
+```
+
+- `screenshot(hwnd=...)` 的 `region` 以客戶區左上角為原點，不含標題列與邊框。超出範圍、指定其他螢幕或要求顯示游標會拋出 `ValueError`。
+- `find_img_on_window(..., hwnd=...)` 仍回傳桌面座標。視窗被遮住時，桌面點擊會落在上層視窗。
+- 視窗無效、最小化或擷取失敗時，截圖會拋出 `OSError`，搜尋會回傳 `[]`。部分程式可能提供黑畫面或停留在上一幀。
+
 ## 驗證
 
 ```bash

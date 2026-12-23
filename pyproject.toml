@@ -8,7 +8,7 @@ version = "0.1.5"
 dependencies = [
     "pynput>=1.8.2",
     "mss>=10.2",
-    "Pillow",
+    "Pillow>=11.2.1",
     "numpy",
 ]
 requires-python = ">=3.11"

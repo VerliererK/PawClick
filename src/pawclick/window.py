@@ -1,6 +1,26 @@
-"""Windows foreground bounds in desktop coordinates."""
+"""Windows foreground bounds and client-area capture."""
 
 import sys
+
+
+def grab_client(hwnd):
+    """Return a Pillow RGB frame and its client origin in desktop pixels."""
+    if sys.platform != "win32":
+        raise NotImplementedError("HWND capture requires Windows")
+
+    import ctypes
+    from ctypes import wintypes
+    from PIL import ImageGrab
+
+    if not isinstance(hwnd, int) or hwnd <= 0:
+        raise OSError("Invalid HWND")
+    user32 = ctypes.WinDLL("user32")
+    user32.IsIconic.argtypes = [wintypes.HWND]
+    user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+    origin = wintypes.POINT()
+    if user32.IsIconic(hwnd) or not user32.ClientToScreen(hwnd, ctypes.byref(origin)):
+        raise OSError("Invalid or minimized window")
+    return ImageGrab.grab(window=hwnd), (origin.x, origin.y)
 
 
 def foreground_region():
