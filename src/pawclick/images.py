@@ -32,21 +32,20 @@ def find_img_on_screen(image, region=None, threshold=0, find_all=False):
 
 def find_img_on_window(image, threshold=0, find_all=False, *, hwnd=None):
     """Return desktop hits for the foreground window or a specific HWND."""
-    from .window import foreground_region, grab_client
+    import numpy as np
+    from .window import foreground_hwnd, grab_client
 
-    if hwnd is not None:
-        import numpy as np
-
-        checkpoint()
-        try:
-            frame, (left, top) = grab_client(hwnd)
-        except OSError:
-            return []
-        hits = find_img(np.asarray(frame), image, threshold, find_all)
-        return [[left + x, top + y] for x, y in hits]
-
-    region = foreground_region()
-    return [] if region is None else find_img_on_screen(image, region, threshold, find_all)
+    checkpoint()
+    if hwnd is None:
+        hwnd = foreground_hwnd()
+    if not hwnd:
+        return []
+    try:
+        frame, (left, top) = grab_client(hwnd)
+    except OSError:
+        return []
+    hits = find_img(np.asarray(frame), image, threshold, find_all)
+    return [[left + x, top + y] for x, y in hits]
 
 
 def _wait(check, timeout, interval):

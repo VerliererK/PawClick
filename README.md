@@ -64,7 +64,7 @@ def run():
 
 ### 指定 Windows 視窗
 
-傳入 `hwnd` 時，PawClick 透過 Pillow 擷取視窗的客戶區，不會主動切換焦點。省略 `hwnd` 時沿用 MSS 桌面擷取與前景視窗搜尋。
+`find_img_on_window()` 每次呼叫都會取得當下的前景 HWND，透過 Pillow 搜尋客戶區，不含標題列與邊框。傳入 `hwnd` 可以指定背景視窗，不會主動切換焦點。`screenshot()` 省略 `hwnd` 時與 `find_img_on_screen()` 一樣使用 MSS 擷取桌面。
 
 ```python
 import ctypes

@@ -35,7 +35,7 @@ class CaptureTests(unittest.TestCase):
         with patch("pawclick.window.grab_client", side_effect=OSError), patch("pawclick.capture._capture") as mss:
             with self.assertRaises(OSError):
                 screenshot(hwnd=0)
-            self.assertEqual(find_img_on_window(np.zeros((1, 1, 3)), hwnd=0), [])
+            self.assertEqual(find_img_on_window(np.zeros((1, 1, 3)), hwnd=42), [])
             mss.assert_not_called()
 
     def test_pixel_and_region_have_same_rgb_order(self):
@@ -48,14 +48,21 @@ class CaptureTests(unittest.TestCase):
             capture.grab.assert_called_with({"top": 10, "left": -5, "width": 1, "height": 1})
 
     def test_invalid_window_never_falls_back_to_full_screen(self):
-        with patch("pawclick.window.foreground_region", return_value=None), patch("pawclick.images.screenshot") as grab:
+        with patch("pawclick.window.foreground_hwnd", return_value=None), patch("pawclick.window.grab_client") as grab:
             self.assertEqual(find_img_on_window(np.zeros((1, 1, 3))), [])
             grab.assert_not_called()
 
+    def test_zero_hwnd_does_not_select_foreground(self):
+        with patch("pawclick.window.foreground_hwnd") as foreground:
+            self.assertEqual(find_img_on_window(np.zeros((1, 1, 3)), hwnd=0), [])
+            foreground.assert_not_called()
+
     def test_window_results_use_desktop_coordinates(self):
         frame = np.array([[[0, 0, 0], [10, 20, 30]]], dtype=np.uint8)
-        with patch("pawclick.window.foreground_region", return_value=(-5, 10, 2, 1)), patch("pawclick.images.screenshot", return_value=frame):
+        with patch("pawclick.window.foreground_hwnd", return_value=42), \
+                patch("pawclick.window.grab_client", return_value=(Image.fromarray(frame), (-5, 10))) as grab:
             self.assertEqual(find_img_on_window(frame[:, 1:]), [[-4, 10]])
+            grab.assert_called_once_with(42)
 
     def test_click_img_only_clicks_on_match_and_uses_center(self):
         from pawclick import click_img
